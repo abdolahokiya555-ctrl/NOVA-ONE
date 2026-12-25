@@ -30,6 +30,7 @@ class AgentEngineTest {
         val reply = AgentEngine.reply("تصفح موقع وابحث عن معلومات")
         assertEquals(AgentId.BROWSER, reply.agent)
         assertEquals(null, reply.action)
+        assertEquals(AgentId.BROWSER, AgentEngine.reply("افتح موقع وابحث عن الطقس").agent)
     }
 
     @Test
