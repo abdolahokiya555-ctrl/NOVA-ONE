@@ -6,12 +6,12 @@
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
 model-viewer{width:100%;height:100%;background:transparent;--poster-color:transparent;outline:none}
-#avatar-status{position:absolute;inset:45% 4px auto;text-align:center;color:#dce8f4;font:12px sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;z-index:2}
+#avatar-status{position:absolute;inset:45% 4px auto;text-align:center;color:#dce8f4;font:12px sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;z-index:2}\n#aura{position:absolute;left:17%;right:17%;top:19%;bottom:13%;border:1px solid rgba(114,229,210,.16);border-radius:48%;pointer-events:none;transition:all .35s ease;z-index:0}\nbody[data-state="listening"] #aura{border-color:rgba(114,229,210,.9);box-shadow:0 0 18px rgba(114,229,210,.42);animation:pulse 1.15s ease-in-out infinite}\nbody[data-state="thinking"] #aura{border-color:rgba(145,160,255,.85);box-shadow:0 0 20px rgba(145,160,255,.35);animation:pulse .8s ease-in-out infinite}\nbody[data-state="speaking"] #aura{border-color:rgba(255,207,125,.9);box-shadow:0 0 18px rgba(255,207,125,.35)}\n@keyframes pulse{0%,100%{transform:scale(.97);opacity:.55}50%{transform:scale(1.035);opacity:1}}
 </style>
 <script type="module" src="./model-viewer.min.js"></script>
 </head>
 <body>
-<div id="avatar-status">جاري تحميل الشخصية ثلاثية الأبعاد...</div>
+<div id="aura"></div>\n<div id="avatar-status">جاري تحميل الشخصية ثلاثية الأبعاد...</div>
 <model-viewer id="nova" src="./nova_avatar.glb" camera-orbit="0deg 75deg 2.7m" field-of-view="28deg" camera-target="0m 0.9m 0m" interaction-prompt="none" shadow-intensity="0.55" exposure="1" autoplay animation-loop auto-rotate auto-rotate-delay="2200" rotation-per-second="12deg" touch-action="pan-y"></model-viewer>
 <script>
 const avatar=document.getElementById('nova');
@@ -20,11 +20,13 @@ avatar.addEventListener('load',()=>{status.style.display='none';try{const names=
 avatar.addEventListener('error',()=>{status.textContent='تعذر تحميل الشخصية ثلاثية الأبعاد';});
 setTimeout(()=>{if(!avatar.loaded)status.textContent='الشخصية مازال كتتحمل...';},12000);
 window.setNovaState=function(state){
+ document.body.dataset.state=state||"idle";
  try{
   const names=avatar.availableAnimations||[];
   let target=null;
-  if(state==='listening')target=names.find(n=>/idle|stand|walk/i.test(n));
-  else if(state==='thinking')target=names.find(n=>/run|walk/i.test(n));
+  if(state==='listening')target=names.find(n=>/idle|stand/i.test(n));
+  else if(state==='thinking')target=names.find(n=>/walk|run/i.test(n));
+  else if(state==='speaking')target=names.find(n=>/talk|speak|gesture/i.test(n))||names.find(n=>/idle|stand/i.test(n));
   else target=names.find(n=>/idle|stand/i.test(n));
   if(target){avatar.animationName=target;avatar.play();}
  }catch(e){}
