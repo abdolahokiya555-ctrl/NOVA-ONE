@@ -29,7 +29,7 @@ body[data-state="speaking"] #aura{border-color:rgba(255,213,151,.95);box-shadow:
 <script>
 const avatar=document.getElementById('nova');
 const status=document.getElementById('avatar-status');
-avatar.addEventListener('load',()=>{status.style.display='none';try{const names=avatar.availableAnimations||[];const preferred=names.find(n=>/idle|breath|stand/i.test(n))||names[0];if(preferred)avatar.animationName=preferred;}catch(e){}});
+avatar.addEventListener('load',()=>{status.style.display='none';try{const names=avatar.availableAnimations||[];const preferred=names.find(n=>/idle|breath|stand|rest/i.test(n));if(preferred){avatar.animationName=preferred;avatar.play();}else{avatar.pause();avatar.animationName=null;}}catch(e){try{avatar.pause();}catch(ignore){}}});
 avatar.addEventListener('error',()=>{status.textContent='تعذر تحميل الشخصية ثلاثية الأبعاد';});
 setTimeout(()=>{if(!avatar.loaded)status.textContent='الشخصية مازال كتتحمل...';},12000);
 window.setNovaState=function(state){
