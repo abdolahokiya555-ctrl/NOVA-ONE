@@ -42,16 +42,18 @@ object AgentEngine {
         .replace('أ', 'ا')
         .replace('إ', 'ا')
         .replace('آ', 'ا')
+        .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+        .replace(Regex("[،؛,.!?؟]+"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
 
     private fun hasAny(q: String, terms: List<String>): Boolean = terms.any(q::contains)
 
     private fun detectAgent(q: String): AgentId = when {
-        hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "اضغط", "انقر", "ضغط على",
+        hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "اضغط", "انقر", "نقر على", "كليك على", "كليكي على", "ضغط على",
             "اعدادات الهاتف", "اعدادات", "الكاميرا", "camera", "افتح الكاميرا",
             "افتح الواي فاي", "افتح البلوتوث", "رجع", "للخلف", "back", "home",
-            "الشاشة الرئيسية", "للشاشة الرئيسية", "الاشعارات", "الاعدادات السريعة", "لوحة الاختصارات",
+            "الشاشة الرئيسية", "للشاشة الرئيسية", "الرئيسية", "رجعني", "سير للرئيسية", "مشي للرئيسية", "الاشعارات", "الاعدادات السريعة", "لوحة الاختصارات",
             "الاختصارات السريعة", "quick settings", "quick_settings", "settings",
             "مرر للاعلى", "مرر للاسفل", "سكرول", "ضغط على", "انقر على", "افتح تطبيق", "شغل تطبيق", "كتب في", "اكتب في", "التطبيقات المفتوحة", "قائمة التطبيقات", "قفل الهاتف", "قفل الشاشة", "قائمة الطاقة")) -> AgentId.DEVICE
         hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
@@ -72,6 +74,9 @@ object AgentEngine {
             q.contains("ضغط على ") -> q.substringAfter("ضغط على ").trim()
             q.startsWith("اضغط ") -> q.removePrefix("اضغط ").removePrefix("على ").trim()
             q.startsWith("انقر ") -> q.removePrefix("انقر ").removePrefix("على ").trim()
+            q.startsWith("نقر ") -> q.removePrefix("نقر ").removePrefix("على ").trim()
+            q.startsWith("كليك ") -> q.removePrefix("كليك ").removePrefix("على ").trim()
+            q.startsWith("كليكي ") -> q.removePrefix("كليكي ").removePrefix("على ").trim()
             else -> ""
         }
         val launchTarget = when {
@@ -97,7 +102,7 @@ object AgentEngine {
             hasAny(q, listOf("الاعدادات السريعة", "لوحة الاختصارات", "الاختصارات السريعة")) -> "quick_settings"
             hasAny(q, listOf("اعدادات", "settings")) -> "settings"
             hasAny(q, listOf("رجع", "للخلف", "back")) -> "back"
-            hasAny(q, listOf("الشاشة الرئيسية", "للشاشة الرئيسية", "اذهب للرئيسية", "home")) -> "home"
+            hasAny(q, listOf("الشاشة الرئيسية", "للشاشة الرئيسية", "اذهب للرئيسية", "سير للرئيسية", "مشي للرئيسية", "رجعني للرئيسية", "رجعني للشاشة الرئيسية", "الرئيسية", "home")) -> "home"
             hasAny(q, listOf("الاشعارات", "افتح الاشعارات")) -> "notifications"
             hasAny(q, listOf("مرر للاعلى", "سكرول للاعلى", "scroll up")) -> "scroll_up"
             hasAny(q, listOf("مرر للاسفل", "سكرول للاسفل", "scroll down")) -> "scroll_down"
