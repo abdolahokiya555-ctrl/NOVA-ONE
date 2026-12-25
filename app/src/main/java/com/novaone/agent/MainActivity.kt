@@ -859,6 +859,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startOnDeviceSpeechRecognition() {
+        NovaAccessibilityService.setAvatarState("listening")
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7402)
+            return
+        }
         val onDeviceAvailable = Build.VERSION.SDK_INT >= 31 &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
         if (!onDeviceAvailable) {
@@ -932,6 +937,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 7401) {
             val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             if (micGranted) startWakeService() else Toast.makeText(this, "خاص إذن الميكروفون باش يخدم Wake Word.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 7402) {
+            val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (micGranted) startOnDeviceSpeechRecognition()
+            else {
+                NovaAccessibilityService.setAvatarState("idle")
+                Toast.makeText(this, "خاص تسمح بالميكروفون باش NOVA تسمع الأمر الصوتي.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
