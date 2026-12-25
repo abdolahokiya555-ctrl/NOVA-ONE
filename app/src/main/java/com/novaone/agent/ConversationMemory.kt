@@ -26,7 +26,7 @@ object ConversationMemory {
 
     suspend fun append(context: Context, speaker: String, message: String) {
         context.novaMemoryStore.edit { prefs ->
-            val history = decode(prefs[HISTORY].orEmpty())
+            val history = decode(prefs[HISTORY].orEmpty()).toMutableList()
             history.add(ChatEntry(speaker, message, System.currentTimeMillis()))
             val bounded = history.takeLast(MAX_ENTRIES)
             prefs[HISTORY] = encode(bounded)
