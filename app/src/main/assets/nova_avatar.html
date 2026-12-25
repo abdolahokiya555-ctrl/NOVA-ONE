@@ -32,11 +32,11 @@ window.setNovaState=function(state){
  document.body.dataset.state=state||"idle";
  try{
   const names=avatar.availableAnimations||[];
-  let target=null;
-  if(state==='listening')target=names.find(n=>/idle|stand/i.test(n));
-  else if(state==='thinking')target=names.find(n=>/walk|run/i.test(n));
-  else if(state==='speaking')target=names.find(n=>/talk|speak|gesture/i.test(n))||names.find(n=>/idle|stand/i.test(n));
-  else target=names.find(n=>/idle|stand/i.test(n));
+  const idle=names.find(n=>/idle|stand|breath/i.test(n))||names[0];
+  let target=idle;
+  if(state==='listening')target=names.find(n=>/listen|idle|stand|breath/i.test(n))||idle;
+  else if(state==='thinking')target=names.find(n=>/think|look|idle|stand/i.test(n))||idle;
+  else if(state==='speaking')target=names.find(n=>/talk|speak|gesture/i.test(n))||idle;
   if(target){avatar.animationName=target;avatar.play();}
  }catch(e){}
 };
