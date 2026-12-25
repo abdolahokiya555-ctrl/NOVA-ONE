@@ -373,7 +373,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun updateCloudControls() {
         cloudStatus.text = if (cloudAi.isConfigured()) {
-            "Google AI Studio متصل بالإعدادات • النموذج: ${cloudAi.selectedModel()}"
+            if (cloudAi.selectedModel() == "AUTO") "Google AI Studio جاهز • التوجيه الذكي التلقائي للنماذج مفعّل." else "Google AI Studio جاهز • النموذج المثبّت: ${cloudAi.selectedModel()}"
         } else {
             "Google AI Studio غير مهيأ • المفتاح كيتخزن مشفراً على الهاتف."
         }
@@ -385,7 +385,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
         val explanation = TextView(this).apply {
-            text = "دخل مفتاح Google AI Studio. غادي يكتاشف التطبيق النماذج اللي كيدعمها المفتاح، وتقدر تختار النموذج اللي بغيتي."
+            text = "دخل مفتاح Google AI Studio. NOVA غادي يكتاشف جميع صفحات النماذج المتاحة للمفتاح، ويختار تلقائياً النموذج الأنسب لكل طلب. ويمكنك تثبيت نموذج يدوياً إذا بغيت."
             textSize = 13f
             setTextColor(white)
         }
@@ -397,13 +397,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(muted)
         }
         val modelLabel = TextView(this).apply {
-            text = "النموذج الحالي: ${cloudAi.selectedModel()}"
+            text = if (cloudAi.selectedModel() == "AUTO") "النموذج الحالي: اختيار ذكي تلقائي حسب المهمة" else "النموذج المثبّت: ${cloudAi.selectedModel()}"
             textSize = 12f
             setTextColor(accent)
             setPadding(0, dp(10), 0, dp(8))
         }
         val fetchButton = Button(this).apply {
-            text = "حفظ المفتاح وجلب النماذج"
+            text = "حفظ المفتاح واكتشاف النماذج"
             setTextColor(navy)
             background = rounded(accent, 14)
         }
@@ -433,17 +433,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (models.isEmpty()) {
                         modelLabel.text = "ما لقيتش نماذج كتدعم generateContent لهاد المفتاح."
                     } else {
-                        val labels = models.map { "${it.displayName}  •  ${it.id}" }.toTypedArray()
+                        cloudAi.setModel("AUTO")
+                        val labels = arrayOf("✦ الاختيار التلقائي الذكي") + models.map { "${it.displayName}  •  ${it.id}" }
                         AlertDialog.Builder(this@MainActivity)
-                            .setTitle("اختار نموذج Google AI Studio")
+                            .setTitle("طريقة اختيار النموذج")
                             .setItems(labels) { _, which ->
-                                cloudAi.setModel(models[which].id)
-                                modelLabel.text = "النموذج المختار: ${models[which].id}"
+                                if (which == 0) {
+                                    cloudAi.setModel("AUTO")
+                                    modelLabel.text = "مفعّل: NOVA يختار النموذج حسب المهمة."
+                                } else {
+                                    cloudAi.setModel(models[which - 1].id)
+                                    modelLabel.text = "النموذج المثبّت: ${models[which - 1].id}"
+                                }
                                 updateCloudControls()
                             }
-                            .setNegativeButton("إلغاء", null)
+                            .setNegativeButton("إغلاق", null)
                             .show()
-                        modelLabel.text = "تلقاو ${models.size} نموذج متاح. اختار النموذج من اللائحة."
+                        modelLabel.text = "تلقاو ${models.size} نموذج متاح. الاختيار التلقائي مفعّل."
                     }
                     updateCloudControls()
                 } catch (error: Exception) {
@@ -451,7 +457,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Toast.makeText(this@MainActivity, modelLabel.text, Toast.LENGTH_LONG).show()
                 } finally {
                     fetchButton.isEnabled = true
-                    fetchButton.text = "إعادة جلب النماذج"
+                    fetchButton.text = "إعادة اكتشاف النماذج"
                 }
             }
         }
