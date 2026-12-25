@@ -151,7 +151,7 @@ object AgentEngine {
             action == "power_dialog" -> "غادي نعرض قائمة الطاقة فقط."
             else -> "أنا وكيل الهاتف. نقدر نفتح التطبيقات بالاسم، وننفذ الرجوع والرئيسية والتطبيقات المفتوحة والإشعارات والإعدادات السريعة والتمرير والضغط على عنصر ظاهر والكتابة فالحقل النشيط بعد تفعيل إمكانية الوصول. الأوامر كتحتاج تأكيدك."
         }
-        val command = action?.let { NovaCommandFactory.fromLegacyAction(UUID.randomUUID().toString(), it) }
+        val command = action?.let { NovaCommandFactory.fromDeviceActionSpec(UUID.randomUUID().toString(), it) }
         return AgentReply(AgentId.DEVICE, response, command)
     }
 
