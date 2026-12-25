@@ -6,16 +6,21 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class AiStudioModel(val id: String, val displayName: String)
+
 /**
- * Gemini REST client. The API key is read from the Android Keystore-backed vault.
- * Requests are sent only after the user submits a message or activates voice capture.
+ * Google AI Studio / Gemini Developer API provider.
+ * API credentials remain in the device's Android Keystore-backed vault.
  */
 class CloudAiClient(private val context: Context) {
     companion object {
-        private const val MODEL = "gemini-2.5-flash"
-        private const val ENDPOINT =
-            "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"
+        private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+        private const val SETTINGS = "nova_ai_studio_settings"
+        private const val MODEL_KEY = "selected_model"
+        private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     }
+
+    private val modelPrefs = context.applicationContext.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE)
 
     fun isConfigured(): Boolean = ApiKeyVault(context).hasKey()
 
@@ -23,10 +28,54 @@ class CloudAiClient(private val context: Context) {
 
     fun clearApiKey() = ApiKeyVault(context).clear()
 
+    fun selectedModel(): String =
+        modelPrefs.getString(MODEL_KEY, DEFAULT_MODEL) ?: DEFAULT_MODEL
+
+    fun setModel(modelId: String) {
+        require(modelId.matches(Regex("[A-Za-z0-9._-]{3,120}"))) { "معرّف النموذج غير صالح." }
+        modelPrefs.edit().putString(MODEL_KEY, modelId.removePrefix("models/")).apply()
+    }
+
+    /** Returns only models that advertise generateContent support for this key/project. */
+    fun listModels(): List<AiStudioModel> {
+        val key = ApiKeyVault(context).read()
+            ?: throw IllegalStateException("دخل مفتاح Google AI Studio أولاً.")
+        val connection = (URL("$BASE_URL/models?pageSize=100").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            setRequestProperty("x-goog-api-key", key)
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (status !in 200..299) throw apiError("قائمة النماذج", status, response)
+            val models = JSONObject(response).optJSONArray("models") ?: JSONArray()
+            val result = mutableListOf<AiStudioModel>()
+            for (i in 0 until models.length()) {
+                val item = models.optJSONObject(i) ?: continue
+                val methods = item.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+                val supportsGenerate = (0 until methods.length()).any {
+                    methods.optString(it) == "generateContent"
+                }
+                if (!supportsGenerate) continue
+                val id = item.optString("name").removePrefix("models/")
+                if (id.isNotBlank()) {
+                    result.add(AiStudioModel(id, item.optString("displayName").ifBlank { id }))
+                }
+            }
+            return result.sortedBy { it.id }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun reply(prompt: String, agent: AgentId, history: List<ChatEntry> = emptyList()): String {
         val key = ApiKeyVault(context).read()
-            ?: throw IllegalStateException("خاصك تدخل Gemini API key من إعدادات NOVA أولاً.")
-
+            ?: throw IllegalStateException("دخل مفتاح Google AI Studio من إعدادات NOVA أولاً.")
+        val model = selectedModel()
         val role = when (agent) {
             AgentId.DEVELOPER -> "أنت وكيل برمجة دقيق. اشرح الحلول واكتب كوداً قابلاً للاختبار."
             AgentId.STUDY -> "أنت وكيل تعلم. اشرح بالتدرج وبأمثلة بسيطة."
@@ -37,7 +86,7 @@ class CloudAiClient(private val context: Context) {
         }
 
         val conversation = JSONArray()
-        history.takeLast(8).forEach { entry ->
+        history.takeLast(10).forEach { entry ->
             if (entry.message.isNotBlank()) {
                 conversation.put(JSONObject().apply {
                     put("role", if (entry.speaker == "أنت") "user" else "model")
@@ -45,7 +94,6 @@ class CloudAiClient(private val context: Context) {
                 })
             }
         }
-        // Avoid duplicating the current message if it was already persisted.
         val last = history.lastOrNull()
         if (last == null || last.speaker != "أنت" || last.message != prompt) {
             conversation.put(JSONObject().apply {
@@ -62,11 +110,11 @@ class CloudAiClient(private val context: Context) {
             put("contents", conversation)
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.6)
-                put("maxOutputTokens", 900)
+                put("maxOutputTokens", 1200)
             })
         }
 
-        val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$BASE_URL/models/$model:generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 60_000
@@ -80,26 +128,26 @@ class CloudAiClient(private val context: Context) {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            if (status !in 200..299) {
-                val message = runCatching {
-                    JSONObject(response).optJSONObject("error")?.optString("message")
-                }.getOrNull().orEmpty()
-                throw IllegalStateException("Gemini API رفض الطلب (HTTP $status): " +
-                    message.ifBlank { "تحقق من المفتاح والحصة والاتصال." })
-            }
+            if (status !in 200..299) throw apiError("توليد الإجابة", status, response)
             val root = JSONObject(response)
             val candidates = root.optJSONArray("candidates")
-                ?: throw IllegalStateException("الرد من Gemini ما فيهش candidates.")
+                ?: throw IllegalStateException("رد Google AI Studio ما فيهش candidates.")
             val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-                ?: throw IllegalStateException("Gemini رجع جواباً فارغاً.")
+                ?: throw IllegalStateException("Google AI Studio رجّع جواباً فارغاً.")
             val result = buildString {
-                for (i in 0 until parts.length()) {
-                    append(parts.optJSONObject(i)?.optString("text").orEmpty())
-                }
+                for (i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty())
             }.trim()
-            return result.ifBlank { throw IllegalStateException("Gemini رجع جواباً فارغاً.") }
+            return result.ifBlank { throw IllegalStateException("Google AI Studio رجّع جواباً فارغاً.") }
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun apiError(action: String, status: Int, response: String): IllegalStateException {
+        val message = runCatching {
+            JSONObject(response).optJSONObject("error")?.optString("message")
+        }.getOrNull().orEmpty()
+        return IllegalStateException("$action فشل (HTTP $status): " +
+            message.ifBlank { "تحقق من المفتاح وصلاحيات المشروع وحصة النموذج." })
     }
 }
