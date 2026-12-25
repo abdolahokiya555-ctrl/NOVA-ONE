@@ -131,10 +131,14 @@ class WakeWordService : Service() {
         if (worker?.isAlive == true) return
         running.set(true)
         worker = Thread({
+            var audio: AudioRecord? = null
+            var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
+            var wakeDetected = false
             try {
                 if (!modelReady) {
                     updateNotification("جاري تجهيز محرك كلمة NOVA لأول مرة")
                     ensureModelFiles()
+                    if (!running.get()) return@Thread
                     val dir = File(filesDir, MODEL_DIR)
                     val config = KeywordSpotterConfig(
                         featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
@@ -157,9 +161,10 @@ class WakeWordService : Service() {
                     spotter = KeywordSpotter(config = config)
                     modelReady = true
                 }
+                if (!running.get()) return@Thread
 
                 val kws = checkNotNull(spotter)
-                val stream = kws.createStream("NOVA")
+                stream = kws.createStream("NOVA")
                 activeStream = stream
                 val minBytes = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
@@ -167,50 +172,55 @@ class WakeWordService : Service() {
                     AudioFormat.ENCODING_PCM_16BIT
                 )
                 check(minBytes > 0) { "تعذر إعداد تسجيل الصوت على هذا الهاتف." }
-                val audio = AudioRecord(
+                val audioBufferBytes = maxOf(minBytes * 2, SAMPLE_RATE * 2)
+                audio = AudioRecord(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBytes * 2, SAMPLE_RATE)
+                    audioBufferBytes
                 )
-                check(audio.state == AudioRecord.STATE_INITIALIZED) {
+                check(audio?.state == AudioRecord.STATE_INITIALIZED) {
                     "أندرويد ما قدرش يفتح الميكروفون. تحقق من الإذن أو من استعمال تطبيق آخر له."
                 }
                 recorder = audio
-                audio.startRecording()
+                audio?.startRecording()
                 updateNotification("الميكروفون نشيط محلياً • كنستنى NOVA")
 
+                // 100 ms chunks keep latency reasonable without busy polling.
                 val pcm = ShortArray(1600)
                 while (running.get()) {
-                    val count = audio.read(pcm, 0, pcm.size)
+                    val count = audio?.read(pcm, 0, pcm.size) ?: break
                     if (count <= 0) continue
                     val samples = FloatArray(count) { index -> pcm[index] / 32768.0f }
-                    stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
-                    while (kws.isReady(stream)) {
-                        kws.decode(stream)
-                        val detected = kws.getResult(stream).keyword
-                        if (detected.isNotBlank()) {
-                            kws.reset(stream)
-                            if (detected.contains("NOVA", ignoreCase = true)) {
-                                running.set(false)
-                                runCatching { audio.stop() }
-                                updateNotification("سمعت NOVA • اضغط هنا للتكلم")
-                                sendBroadcast(Intent(ACTION_DETECTED).setPackage(packageName))
-                                break
-                            }
+                    stream?.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+                    while (stream != null && kws.isReady(stream!!)) {
+                        kws.decode(stream!!)
+                        val detected = kws.getResult(stream!!).keyword
+                        if (detected.contains("NOVA", ignoreCase = true)) {
+                            wakeDetected = true
+                            running.set(false)
+                            break
                         }
                     }
                 }
-                runCatching { stream.release() }
-                activeStream = null
-                runCatching { audio.stop() }
-                audio.release()
-                recorder = null
             } catch (error: Exception) {
-                Log.e(TAG, "Wake-word listener stopped", error)
+                if (running.get()) {
+                    Log.e(TAG, "Wake-word listener stopped", error)
+                    updateNotification("توقف الاستماع: ${error.message ?: "خطأ غير معروف"}")
+                }
                 running.set(false)
-                updateNotification("توقف الاستماع: ${error.message ?: "خطأ غير معروف"}")
+            } finally {
+                // Release the microphone before handing control to speech recognition.
+                runCatching { audio?.stop() }
+                runCatching { audio?.release() }
+                recorder = null
+                runCatching { stream?.release() }
+                activeStream = null
+            }
+            if (wakeDetected) {
+                updateNotification("سمعت NOVA • كنستنى الأمر الصوتي")
+                sendBroadcast(Intent(ACTION_DETECTED).setPackage(packageName))
             }
         }, "NOVA-WakeWord").apply {
             priority = Thread.NORM_PRIORITY
