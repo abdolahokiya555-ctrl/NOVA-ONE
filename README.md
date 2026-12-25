@@ -1,47 +1,47 @@
 # NOVA-ONE
 
-NOVA-ONE is an Android-first assistant built with Kotlin. Current milestone: **0.3.0**.
+NOVA-ONE is an Android-first assistant built with Kotlin. The active development branch for the cloud voice milestone is `nova-cloud-voice`.
 
-## Included in 0.3.0
+## Cloud AI milestone
 
-- Arabic-first native Android chat UI.
-- Agent selector: Auto, Device, Developer, Study, Planner, Writer, and General.
-- Deterministic offline routing for explicitly supported phone actions.
-- Optional on-device generative AI using Google's LiteRT-LM Android runtime.
-- Gemma 3 1B IT, int4 LiteRT-LM model, downloaded separately (approximately 584 MB).
-- CPU inference backend for broad Android compatibility; no cloud inference API is used.
-- User-controlled model download with progress, app-specific storage, and minimum-memory checks.
-- Local conversation history using Preferences DataStore, limited to the latest 40 messages.
-- User-invoked Arabic speech recognition and text-to-speech where supported by the device.
+- Optional Gemini 2.5 Flash cloud inference through the official Gemini generateContent REST endpoint.
+- API key entry inside the app; key encrypted at rest using Android Keystore (AES-GCM).
+- Cloud requests are sent only when the user submits a chat message. No microphone audio is uploaded by this cloud chat client.
+- Agent-specific system instructions for General, Developer, Study, Planner, Writer, and Device roles.
+- Clear errors for missing/invalid keys, HTTP failures, quota limits, and empty model responses.
+- The original local Gemma/LiteRT-LM route remains available as a separate option.
 
-## Enable the local AI model
+### Connect Gemini
 
-1. Install the debug APK.
-2. Open NOVA-ONE and press **تحميل نموذج الذكاء الاصطناعي**.
-3. Confirm the approximately 584 MB download. Wi-Fi is recommended.
-4. Wait for model initialization. The first load can take several seconds.
-5. Once activated, normal chat generation runs on the device and does not require an API or internet connection.
+1. Create your own Gemini API key through Google's AI Studio.
+2. Open NOVA-ONE and choose **ربط Gemini API**.
+3. Paste the key and save it. The app encrypts it with Android Keystore; it is not committed to this repository.
+4. Send a text message. When a key is configured, eligible chat messages are sent to Gemini.
 
-The model is stored in app-specific storage, not inside the APK. Removing the app may remove the downloaded model. The model download requires internet once; inference after download is local.
+Gemini API availability, model access, rate limits, and free-tier quotas depend on Google's current policies and account/region. There is no unlimited free API guarantee. Never publish your key or share it with anyone.
 
-### Hardware and performance
+## Voice and wake-word status
 
-The app applies a conservative runtime gate: at least 4 GB total RAM and 1.2 GB currently available RAM before model initialization. These are app safety thresholds, not a guarantee of speed or compatibility on every device. The published LiteRT-LM Gemma 3 1B int4 benchmark reports about 1,009 MB CPU RSS on a Samsung S24 Ultra; performance on other phones will differ.
+- The current app still has the existing user-initiated speech-recognition button.
+- The requested always-ready **NOVA** wake word is not implemented yet.
+- A safe wake-word implementation must run a local keyword-spotting model on-device, then open a user-visible microphone foreground service. Only speech captured after the wake word should be sent for cloud transcription/response.
+- Android 14+ restricts microphone foreground-service startup from the background. The app must be explicitly started while visible and show a persistent notification while listening.
+- Do not interpret the RECORD_AUDIO permission as proof that continuous wake-word listening is already working.
 
-The selected model is Gemma 3 1B IT in int4 format. Gemma models are subject to Google's Gemma Terms of Use and prohibited-use policy. Review those terms before downloading or using the model. Model source: https://huggingface.co/On-device/Gemma3-1B-IT-litert-lm
+## Existing local AI
+
+The original Gemma 3 1B IT int4 LiteRT-LM model can still be downloaded separately (approximately 584 MB). It runs locally after installation and has conservative memory checks. This model is optional and is not required for Gemini cloud chat.
 
 ## Capability boundaries
 
-- The language model can generate answers locally, but a small 1B model is not equivalent to a large cloud assistant and can make mistakes.
-- Agent labels provide task-specific instructions to the same local model; they are not seven independent AI models.
+- Agent roles are prompt configurations for one selected model, not separate independent AI models.
 - Phone actions remain limited to explicit Android intents such as opening Wi-Fi settings, Bluetooth settings, general settings, and camera.
-- The Accessibility Service is passive only. It does not tap, type, read passwords, or navigate through other apps. Android requires the device owner to enable Accessibility manually.
-- Voice recognition uses the Android speech-recognition provider. Whether speech processing is offline depends on the provider configured on the device.
-- Conversation history stays in app storage. The model runtime does not send prompts to a remote inference service.
+- The Accessibility Service is passive only. It does not tap, type, read passwords, or navigate through other apps.
+- Conversation history stays in app storage. Cloud chat messages are sent to Google only when the user submits them and a Gemini key is configured.
 
 ## Build
 
-The GitHub Actions workflow runs unit tests and creates a debug APK. It is not a signed production release.
+The GitHub Actions workflow runs unit tests and creates a debug APK on pushes to `main` and `nova-cloud-voice`. It is not a signed production release.
 
 1. Open the Actions tab.
 2. Select **Android APK**.
