@@ -111,6 +111,8 @@ class DefaultActionExecutor(
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 appContext.startActivity(intent)
                 expectedPackage to null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: SecurityException) {
                 null to result(command, ActionStatus.PERMISSION_REQUIRED, "APP_LAUNCH_PERMISSION_DENIED",
                     error.message ?: "Android denied launching this application.", true)
@@ -165,6 +167,8 @@ class DefaultActionExecutor(
             result(command, ActionStatus.UNVERIFIED, "SYSTEM_PAGE_LAUNCH_ACCEPTED",
                 "Android accepted the system-page launch request; the destination screen has not been independently verified.",
                 true, mapOf("intentAction" to action))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: SecurityException) {
             result(command, ActionStatus.PERMISSION_REQUIRED, "SYSTEM_PAGE_PERMISSION_DENIED",
                 error.message ?: "Android denied opening the system page.", true)
