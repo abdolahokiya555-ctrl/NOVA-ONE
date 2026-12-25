@@ -13,6 +13,14 @@ class VideoSearchPanelTest {
     }
 
     @Test
+    fun routesWebImageAndNewsSearchModes() {
+        assertEquals("web", VideoSearchPanel.extractMode("بحث ويب: Kotlin"))
+        assertEquals("images", VideoSearchPanel.extractMode("بحث صور: Godot"))
+        assertEquals("news", VideoSearchPanel.extractMode("بحث أخبار: المغرب"))
+        assertEquals("Kotlin", VideoSearchPanel.extractQuery("بحث ويب: Kotlin"))
+    }
+
+    @Test
     fun ignoresOrdinaryChatMessages() {
         assertEquals(null, VideoSearchPanel.extractQuery("السلام عليكم"))
         assertEquals(null, VideoSearchPanel.extractQuery("شرح ليا شنو هو Godot"))
