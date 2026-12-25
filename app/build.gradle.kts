@@ -38,7 +38,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     // Local keyword spotting. Microphone audio is processed on-device.
-    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     implementation("org.apache.commons:commons-compress:1.27.1")
 
     testImplementation("junit:junit:4.13.2")
