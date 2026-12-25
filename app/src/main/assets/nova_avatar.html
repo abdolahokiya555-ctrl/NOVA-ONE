@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+model-viewer{width:100%;height:100%;background:transparent;--poster-color:transparent;outline:none}
+</style>
+<script type="module" src="./model-viewer.min.js"></script>
+</head>
+<body>
+<model-viewer id="nova" src="./nova_avatar.glb" camera-orbit="0deg 75deg 2.7m" field-of-view="28deg" camera-target="0m 0.9m 0m" interaction-prompt="none" shadow-intensity="0.55" exposure="1" autoplay animation-loop auto-rotate auto-rotate-delay="2200" rotation-per-second="12deg" touch-action="pan-y"></model-viewer>
+<script>
+const avatar=document.getElementById('nova');
+avatar.addEventListener('load',()=>{try{const names=avatar.availableAnimations||[];const preferred=names.find(n=>/idle|breath|stand/i.test(n))||names[0];if(preferred)avatar.animationName=preferred;}catch(e){}});
+window.setNovaState=function(state){
+ try{
+  const names=avatar.availableAnimations||[];
+  let target=null;
+  if(state==='listening')target=names.find(n=>/idle|stand|walk/i.test(n));
+  else if(state==='thinking')target=names.find(n=>/run|walk/i.test(n));
+  else target=names.find(n=>/idle|stand/i.test(n));
+  if(target){avatar.animationName=target;avatar.play();}
+ }catch(e){}
+};
+</script>
+</body></html>
