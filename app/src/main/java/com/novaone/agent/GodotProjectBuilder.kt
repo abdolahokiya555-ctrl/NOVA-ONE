@@ -18,10 +18,10 @@ object GodotProjectBuilder {
         check(Build.VERSION.SDK_INT >= 29) { "تصدير المشروع إلى مجلد Downloads يحتاج Android 10 أو أحدث." }
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, "NOVA_Haunted_House_Godot_Project.zip")
-            put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NOVA-ONE")
-            put(MediaStore.Downloads.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "NOVA_Haunted_House_Godot_Project.zip")
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NOVA-ONE")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: error("تعذر إنشاء ملف المشروع في Downloads.")
@@ -34,7 +34,7 @@ object GodotProjectBuilder {
                     add(zip, "NOVA_Haunted_House/README_AR.md", readme)
                 }
             } ?: error("تعذر فتح ملف ZIP للكتابة.")
-            val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, ready, null, null)
             return uri
         } catch (error: Throwable) {
