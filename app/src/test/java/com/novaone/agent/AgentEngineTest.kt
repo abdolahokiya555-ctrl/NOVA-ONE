@@ -1,21 +1,44 @@
 package com.novaone.agent
 
+import com.novaone.agent.executor.NovaAction
+import com.novaone.agent.executor.NovaCommand
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentEngineTest {
+    private fun assertCommand(
+        request: String,
+        expectedAction: NovaAction,
+        parameter: String? = null,
+        expectedValue: String? = null
+    ): NovaCommand {
+        val command = AgentEngine.reply(request).command
+        assertNotNull("Expected typed command for request: $request", command)
+        command!!
+        assertEquals("request=$request", expectedAction, command.action)
+        if (parameter != null) {
+            assertEquals("request=$request parameter=$parameter", expectedValue, command.params[parameter])
+        }
+        return command
+    }
+
     @Test
-    fun autoRoutesWifiToDeviceAgent() {
+    fun autoRoutesWifiToTypedDeviceCommand() {
         val reply = AgentEngine.reply("افتح إعدادات الواي فاي")
         assertEquals(AgentId.DEVICE, reply.agent)
-        assertEquals("wifi", reply.action)
+        assertEquals(NovaAction.OPEN_SYSTEM_PAGE, reply.command?.action)
+        assertNotNull(reply.command?.params?.get("intentAction"))
+        assertNull(reply.localTask)
     }
 
     @Test
     fun autoRoutesProgrammingQuestions() {
         val reply = AgentEngine.reply("شرح Python")
         assertEquals(AgentId.DEVELOPER, reply.agent)
+        assertNull(reply.command)
     }
 
     @Test
@@ -23,13 +46,15 @@ class AgentEngineTest {
         val reply = AgentEngine.reply("كتب ليا طلب عمل")
         assertEquals(AgentId.WRITER, reply.agent)
         assertTrue(reply.text.contains("طلب عمل"))
+        assertNull(reply.command)
     }
 
     @Test
     fun autoRoutesWebTasksToBrowserAgent() {
         val reply = AgentEngine.reply("تصفح موقع وابحث عن معلومات")
         assertEquals(AgentId.BROWSER, reply.agent)
-        assertEquals(null, reply.action)
+        assertNull(reply.command)
+        assertNull(reply.localTask)
         assertEquals(AgentId.BROWSER, AgentEngine.reply("افتح موقع وابحث عن الطقس").agent)
     }
 
@@ -37,7 +62,8 @@ class AgentEngineTest {
     fun autoRoutesMultiStepTasksToAutomationAgent() {
         val reply = AgentEngine.reply("نفذ المهمة على عدة خطوات")
         assertEquals(AgentId.AUTOMATION, reply.agent)
-        assertEquals(null, reply.action)
+        assertNull(reply.command)
+        assertNull(reply.localTask)
     }
 
     @Test
@@ -47,19 +73,17 @@ class AgentEngineTest {
     }
 
     @Test
-    fun deviceRouterOnlyProducesAllowlistedActions() {
-        val allowed = setOf("wifi", "bluetooth", "camera", "settings")
-        val requests = listOf(
-            "افتح الواي فاي" to "wifi",
-            "افتح البلوتوث" to "bluetooth",
-            "افتح الكاميرا" to "camera",
-            "افتح الإعدادات" to "settings"
+    fun deviceRouterOnlyProducesAllowlistedTypedActions() {
+        val expected = mapOf(
+            "افتح الواي فاي" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح البلوتوث" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح الكاميرا" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح الإعدادات" to NovaAction.OPEN_SYSTEM_PAGE
         )
-        requests.forEach { (request, expected) ->
-            assertEquals(expected, AgentEngine.reply(request).action)
+        expected.forEach { (request, action) ->
+            assertEquals("request=$request", action, AgentEngine.reply(request).command?.action)
         }
-        val unsupportedAction = AgentEngine.reply("حول المال إلى شخص").action
-        assertTrue(unsupportedAction == null || unsupportedAction !in allowed)
+        assertNull(AgentEngine.reply("حول المال إلى شخص").command)
     }
 
     @Test
@@ -67,40 +91,39 @@ class AgentEngineTest {
         val reply = AgentEngine.reply("سؤال ما عندوش skill")
         assertEquals(AgentId.GENERAL, reply.agent)
         assertTrue(reply.text.contains("نموذج لغوي توليدي"))
-    }
-    @Test
-    fun deviceAgentRoutesExpandedCommands() {
-        assertEquals("launch:youtube", AgentEngine.reply("افتح تطبيق YouTube").action)
-        val tapReply = AgentEngine.reply("اضغط على تسجيل الدخول")
-        assertEquals(AgentId.DEVICE, tapReply.agent)
-        assertEquals("tap:تسجيل الدخول", tapReply.action)
-        assertEquals("tap:فتح القائمة", AgentEngine.reply("اضغط على فتح القائمة").action)
-        assertEquals("type:مرحبا", AgentEngine.reply("اكتب في الحقل مرحبا").action)
-        assertEquals("scroll_down", AgentEngine.reply("مرر للأسفل").action)
-        assertEquals("notifications", AgentEngine.reply("افتح الإشعارات").action)
-        assertEquals("quick_settings", AgentEngine.reply("افتح الإعدادات السريعة").action)
-        assertEquals("quick_settings", AgentEngine.reply("افتح لوحة الاختصارات").action)
-        assertEquals("settings", AgentEngine.reply("افتح إعدادات الهاتف").action)
-        assertEquals("home", AgentEngine.reply("رجعني للشاشة الرئيسية").action)
-        assertEquals("home", AgentEngine.reply("سير للرئيسية").action)
-        assertEquals("home", AgentEngine.reply("رجعني للشاشة الرئيسية").action)
-        assertEquals("tap:تسجيل الدخول", AgentEngine.reply("كليكي على تسجيل الدخول").action)
-        assertEquals("tap:فتح القائمة", AgentEngine.reply("نقر على فتح القائمة").action)
+        assertNull(reply.command)
     }
 
     @Test
-    fun spokenAppLaunchPhrasesRouteToDeviceActions() {
-        assertEquals("launch:يوتيوب", AgentEngine.reply("افتح يوتيوب").action)
-        assertEquals("launch:واتساب", AgentEngine.reply("شغل واتساب").action)
-        assertEquals("launch:يوتيوب", AgentEngine.reply("سير ليوتيوب").action)
-        assertEquals("launch:كروم", AgentEngine.reply("مشي لكروم").action)
+    fun deviceAgentRoutesExpandedCommandsAsTypedCommands() {
+        assertCommand("افتح تطبيق YouTube", NovaAction.OPEN_APP, "label", "youtube")
+        assertCommand("اضغط على تسجيل الدخول", NovaAction.ACCESSIBILITY_TAP, "text", "تسجيل الدخول")
+        assertCommand("اضغط على فتح القائمة", NovaAction.ACCESSIBILITY_TAP, "text", "فتح القائمة")
+        assertCommand("اكتب في الحقل مرحبا", NovaAction.ACCESSIBILITY_TYPE, "text", "مرحبا")
+        assertCommand("مرر للأسفل", NovaAction.ACCESSIBILITY_SCROLL_FORWARD)
+        assertCommand("افتح الإشعارات", NovaAction.GLOBAL_NOTIFICATIONS)
+        assertCommand("افتح الإعدادات السريعة", NovaAction.GLOBAL_QUICK_SETTINGS)
+        assertCommand("افتح لوحة الاختصارات", NovaAction.GLOBAL_QUICK_SETTINGS)
+        assertCommand("افتح إعدادات الهاتف", NovaAction.OPEN_SYSTEM_PAGE)
+        assertCommand("رجعني للشاشة الرئيسية", NovaAction.GLOBAL_HOME)
+        assertCommand("سير للرئيسية", NovaAction.GLOBAL_HOME)
+        assertCommand("كليكي على تسجيل الدخول", NovaAction.ACCESSIBILITY_TAP, "text", "تسجيل الدخول")
+        assertCommand("نقر على فتح القائمة", NovaAction.ACCESSIBILITY_TAP, "text", "فتح القائمة")
+    }
+
+    @Test
+    fun spokenAppLaunchPhrasesRouteToOpenAppCommands() {
+        assertCommand("افتح يوتيوب", NovaAction.OPEN_APP, "label", "يوتيوب")
+        assertCommand("شغل واتساب", NovaAction.OPEN_APP, "label", "واتساب")
+        assertCommand("سير ليوتيوب", NovaAction.OPEN_APP, "label", "يوتيوب")
+        assertCommand("مشي لكروم", NovaAction.OPEN_APP, "label", "كروم")
     }
 
     @Test
     fun genericInstalledAppLaunchSupportsDarijaEnterCommands() {
-        assertEquals("launch:يوتيوب", AgentEngine.reply("دخل ليوتيوب").action)
-        assertEquals("launch:instagram", AgentEngine.reply("دخل للتطبيق Instagram").action)
-        assertEquals("launch:netflix", AgentEngine.reply("دخل لتطبيق Netflix").action)
+        assertCommand("دخل ليوتيوب", NovaAction.OPEN_APP, "label", "يوتيوب")
+        assertCommand("دخل للتطبيق Instagram", NovaAction.OPEN_APP, "label", "instagram")
+        assertCommand("دخل لتطبيق Netflix", NovaAction.OPEN_APP, "label", "netflix")
     }
 
     @Test
@@ -111,48 +134,60 @@ class AgentEngineTest {
             "الاختصارات السريعة"
         )
         requests.forEach { request ->
-            assertEquals(request, "quick_settings", AgentEngine.reply(request).action)
+            assertEquals(request, NovaAction.GLOBAL_QUICK_SETTINGS, AgentEngine.reply(request).command?.action)
         }
-        assertEquals("settings", AgentEngine.reply("افتح الإعدادات").action)
+        assertEquals(NovaAction.OPEN_SYSTEM_PAGE, AgentEngine.reply("افتح الإعدادات").command?.action)
     }
 
     @Test
-    fun godotEditorLaunchRequestsBecomeExecutableActions() {
+    fun godotEditorLaunchRequestsBecomeOpenAppCommands() {
         val requests = listOf("دخل للتطبيق غودوت", "افتح غودوت", "شغل Godot", "open godot")
         requests.forEach { request ->
-            val reply = AgentEngine.reply(request)
-            assertEquals(AgentId.DEVICE, reply.agent)
-            assertEquals("launch:godot", reply.action)
+            assertCommand(request, NovaAction.OPEN_APP, "label", "godot")
         }
     }
 
     @Test
-    fun horrorGameCreationRequestsProduceGodotBuildTask() {
+    fun horrorGameCreationRequestsProduceLocalGodotTaskNotDeviceCommand() {
         val requests = listOf("قاد لعبة رعب", "صايب ليا لعبة رعب", "أنشئ لعبة ثلاثية الأبعاد")
         requests.forEach { request ->
             val reply = AgentEngine.reply(request)
             assertEquals(AgentId.DEVELOPER, reply.agent)
-            assertEquals("godot:create_horror_game", reply.action)
+            assertEquals("godot:create_horror_game", reply.localTask)
+            assertNull(reply.command)
         }
     }
 
     @Test
-    fun deviceActionsRemainExplicitAndAllowlisted() {
+    fun deviceActionsRemainExplicitAndTyped() {
         val expected = mapOf(
-            "افتح Wi-Fi" to "wifi",
-            "افتح Bluetooth" to "bluetooth",
-            "افتح البلوتوث" to "bluetooth",
-            "افتح الكاميرا" to "camera",
-            "افتح الإشعارات" to "notifications",
-            "رجع للخلف" to "back",
-            "اذهب للشاشة الرئيسية" to "home",
-            "سير للرئيسية" to "home",
-            "مشي للرئيسية" to "home"
+            "افتح Wi-Fi" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح Bluetooth" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح البلوتوث" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح الكاميرا" to NovaAction.OPEN_SYSTEM_PAGE,
+            "افتح الإشعارات" to NovaAction.GLOBAL_NOTIFICATIONS,
+            "رجع للخلف" to NovaAction.GLOBAL_BACK,
+            "اذهب للشاشة الرئيسية" to NovaAction.GLOBAL_HOME,
+            "سير للرئيسية" to NovaAction.GLOBAL_HOME,
+            "مشي للرئيسية" to NovaAction.GLOBAL_HOME
         )
         expected.forEach { (request, action) ->
-            val actual = AgentEngine.reply(request).action
-            println("NOVA_ROUTE_DIAGNOSTIC request=[$request] expected=[$action] actual=[$actual]")
-            assertEquals("request=$request expected=$action actual=$actual", action, actual)
+            assertEquals("request=$request", action, AgentEngine.reply(request).command?.action)
         }
+    }
+
+    @Test
+    fun replyContractExposesTypedCommandAndLocalTaskWithoutLegacyActionField() {
+        val deviceReply = AgentEngine.reply("افتح تطبيق يوتيوب")
+        val command: NovaCommand? = deviceReply.command
+        val deviceLocalTask: String? = deviceReply.localTask
+        assertNotNull(command)
+        assertNull(deviceLocalTask)
+
+        val taskReply = AgentEngine.reply("صايب ليا لعبة رعب")
+        val taskCommand: NovaCommand? = taskReply.command
+        val localTask: String? = taskReply.localTask
+        assertNull(taskCommand)
+        assertEquals("godot:create_horror_game", localTask)
     }
 }
