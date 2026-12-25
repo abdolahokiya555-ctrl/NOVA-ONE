@@ -1,29 +1,32 @@
 package com.novaone.agent.device.accessibility
 
-/** Typed boundary for the user-enabled Android AccessibilityService adapter. */
-interface AccessibilityGateway {
-    fun isServiceEnabled(): Boolean
-    fun isActiveWindowReadable(): Boolean
-    suspend fun perform(action: AccessibilityAction): AccessibilityOperationResult
+sealed class AccessibilityCommand {
+    data class TapText(val text: String) : AccessibilityCommand()
+    data class SetFocusedText(val text: String) : AccessibilityCommand()
+    data class Scroll(val forward: Boolean) : AccessibilityCommand()
+    data class GlobalAction(val action: GlobalAccessibilityAction) : AccessibilityCommand()
 }
 
-enum class AccessibilityAction {
-    TAP,
-    TYPE_TEXT,
-    SCROLL_FORWARD,
-    SCROLL_BACKWARD
-}
+enum class GlobalAccessibilityAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS }
+enum class AccessibilityVerification { VERIFIED_SUCCESS, UNVERIFIED, FAILED, PERMISSION_REQUIRED }
 
 data class AccessibilityOperationResult(
-    val status: AccessibilityOperationStatus,
+    val verification: AccessibilityVerification,
     val code: String,
     val message: String,
-    val verified: Boolean
-)
+    val recoverable: Boolean,
+    val timestamp: Long,
+    val evidence: Map<String, String> = emptyMap()
+) {
+    init {
+        require(code.isNotBlank())
+        require(message.isNotBlank())
+        require(timestamp > 0L)
+        require(verification != AccessibilityVerification.VERIFIED_SUCCESS || evidence.isNotEmpty())
+    }
+}
 
-enum class AccessibilityOperationStatus {
-    SUCCEEDED,
-    PARTIAL,
-    FAILED,
-    PERMISSION_REQUIRED
+interface AccessibilityGateway {
+    fun isServiceEnabled(): Boolean
+    suspend fun execute(command: AccessibilityCommand): AccessibilityOperationResult
 }
