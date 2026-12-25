@@ -4,8 +4,9 @@ enum class AgentId(val title: String, val subtitle: String) {
     AUTO("NOVA Auto", "اختيار الوكيل المناسب"),
     DEVICE("وكيل الهاتف", "الإعدادات والأوامر المحلية"),
     DEVELOPER("وكيل البرمجة", "الكود والتطوير"),
-    STUDY("وكيل التعلم", "الشرح والتبسيط"),
+    STUDY("وكيل التعلم", "الشرح والمراجعة"),
     PLANNER("وكيل التخطيط", "المشاريع وتنظيم المهام"),
+    WRITER("وكيل الكتابة", "الرسائل والطلبات والنصوص"),
     GENERAL("المساعد العام", "المحادثة والمساعدة")
 }
 
@@ -16,82 +17,112 @@ data class AgentReply(
 )
 
 /**
- * Local agent router. This version runs entirely on-device and uses deterministic
- * skills; it is not a generative language model. A real local LLM can be plugged
- * into this boundary later without changing the UI.
+ * Offline skill router. It deliberately does not pretend to be a generative AI.
+ * Replace the reply provider behind this boundary when a tested on-device LLM
+ * is added. No user message is sent to a server.
  */
 object AgentEngine {
     fun allAgents(): List<AgentId> = AgentId.values().toList()
 
     fun reply(message: String, selected: AgentId = AgentId.AUTO): AgentReply {
-        val q = message.lowercase()
+        val q = normalize(message)
         val agent = if (selected == AgentId.AUTO) detectAgent(q) else selected
 
-        if (agent == AgentId.DEVICE) return deviceReply(q)
-        if (agent == AgentId.DEVELOPER) return developerReply(q)
-        if (agent == AgentId.STUDY) return studyReply(q)
-        if (agent == AgentId.PLANNER) return plannerReply(q)
-        return generalReply(q)
+        return when (agent) {
+            AgentId.DEVICE -> deviceReply(q)
+            AgentId.DEVELOPER -> developerReply(q)
+            AgentId.STUDY -> studyReply(q)
+            AgentId.PLANNER -> plannerReply(q)
+            AgentId.WRITER -> writerReply(q)
+            AgentId.AUTO, AgentId.GENERAL -> generalReply(q)
+        }
     }
 
+    private fun normalize(value: String): String = value.lowercase()
+        .replace('أ', 'ا')
+        .replace('إ', 'ا')
+        .replace('آ', 'ا')
+        .replace('ى', 'ي')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    private fun hasAny(q: String, terms: List<String>): Boolean = terms.any(q::contains)
+
     private fun detectAgent(q: String): AgentId = when {
-        listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "الإعدادات", "settings", "الكاميرا", "camera", "افتح").any { q.contains(it) } -> AgentId.DEVICE
-        listOf("كود", "code", "برمج", "python", "html", "kotlin", "godot", "خطأ برمجي").any { q.contains(it) } -> AgentId.DEVELOPER
-        listOf("شرح", "فسر", "درس", "تعلم", "رياضيات", "احسب", "شنو هو").any { q.contains(it) } -> AgentId.STUDY
-        listOf("خطة", "مشروع", "نظم", "برمج ليا", "مراحل", "مهام").any { q.contains(it) } -> AgentId.PLANNER
+        hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth",
+            "اعدادات الهاتف", "اعدادات", "الكاميرا", "camera", "افتح الكاميرا",
+            "افتح الواي فاي", "افتح البلوتوث")) -> AgentId.DEVICE
+        hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
+            "godot", "خطا برمجي", "تصحيح الكود", "compile", "build.gradle")) -> AgentId.DEVELOPER
+        hasAny(q, listOf("شرح", "فسر", "درس", "تعلم", "رياضيات", "احسب",
+            "شنو هو", "ما معنى", "عرف لي")) -> AgentId.STUDY
+        hasAny(q, listOf("خطة", "مشروع", "نظم", "مراحل", "مهام", "جدول عمل",
+            "كيفاش نبدا مشروع")) -> AgentId.PLANNER
+        hasAny(q, listOf("اكتب", "كتب ليا", "رسالة", "طلب عمل", "سيرة ذاتية",
+            "تقرير", "فقرة", "موضوع انشاء", "email", "courriel")) -> AgentId.WRITER
         else -> AgentId.GENERAL
     }
 
     private fun deviceReply(q: String): AgentReply {
         val action = when {
-            q.contains("واي فاي") || q.contains("wifi") || q.contains("wi-fi") -> "wifi"
-            q.contains("بلوتوث") || q.contains("bluetooth") -> "bluetooth"
-            q.contains("الكاميرا") || q.contains("camera") -> "camera"
-            q.contains("الإعدادات") || q.contains("settings") -> "settings"
+            hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "wifi"
+            hasAny(q, listOf("بلوتوث", "bluetooth")) -> "bluetooth"
+            hasAny(q, listOf("الكاميرا", "camera")) -> "camera"
+            hasAny(q, listOf("اعدادات", "settings")) -> "settings"
             else -> null
         }
         val response = when (action) {
             "wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
-            "bluetooth" -> "غادي نفتح إعدادات Bluetooth. فعّل أو عطّل الاتصال من إعدادات أندرويد."
-            "camera" -> "غادي نحاول نفتح تطبيق الكاميرا."
+            "bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
+            "camera" -> "غادي نفتح تطبيق الكاميرا."
             "settings" -> "غادي نفتح إعدادات الهاتف."
-            else -> "أنا وكيل الهاتف. الأوامر المتاحة حالياً: فتح Wi-Fi، Bluetooth، الإعدادات، والكاميرا. التحكم الحساس كيتطلب موافقتك."
+            else -> "أنا وكيل الهاتف. الأوامر المتاحة دابا: فتح إعدادات Wi-Fi وBluetooth، الإعدادات العامة، والكاميرا. ما كنبدل حتى إعداد حساس بلا موافقتك."
         }
         return AgentReply(AgentId.DEVICE, response, action)
     }
 
     private fun developerReply(q: String): AgentReply {
         val answer = when {
-            q.contains("python") -> "Python لغة برمجة سهلة نسبياً. كتستعمل المتغيرات لتخزين القيم، والشروط لاتخاذ القرار، والحلقات لتكرار الأوامر. مثال بسيط: print(\"Salam NOVA\")"
-            q.contains("html") -> "HTML كتحدد بنية صفحة الويب. كتستعمل عناصر بحال <h1> للعنوان و <p> للفقرة و <button> للزر. التنسيق كيتدار غالباً بـ CSS والسلوك بـ JavaScript."
-            q.contains("godot") -> "فـ Godot، المشهد Scene كيجمع Nodes، والسكربت GDScript كيعطيها السلوك. البداية العملية: Scene رئيسية، Node2D أو Node3D، ثم سكربت صغير وتجربة التشغيل."
-            q.contains("kotlin") -> "Kotlin هي اللغة المستعملة فهاد التطبيق. مثال: val name = \"NOVA\" ثم println(name). المتغير val ثابت و var قابل للتغيير."
-            else -> "وكيل البرمجة حاضر. نقدر نشرح مفاهيم Python وHTML وKotlin وGodot ونعاونك تفهم الأخطاء. مولّد الكود المتقدم وربط نموذج لغوي مازال ما مدمجينش فهاد الإصدار."
+            q.contains("python") -> "Python لغة برمجة عامة. مثال:\n\nname = \"NOVA\"\nprint(name)\n\nالمتغير name كيخزن النص، وprint كتعرضو. نقدر نشرح ليك الشروط والحلقات والدوال خطوة بخطوة."
+            q.contains("html") -> "HTML كتحدد بنية صفحة الويب. مثال:\n\n<h1>مرحبا</h1>\n<p>هذه فقرة.</p>\n\nCSS للتصميم وJavaScript للتفاعل."
+            q.contains("godot") -> "فـ Godot، كل Scene كتجمع Nodes، وكل Node عندها دور. GDScript كتضيف السلوك. نبداو بمشهد رئيسي، نضيفو Node2D أو Node3D، ومن بعد سكربت ونختبرو التشغيل."
+            q.contains("kotlin") -> "Kotlin هي اللغة المستعملة فـ NOVA-ONE. مثال:\n\nval name = \"NOVA\"\nprintln(name)\n\nval للمتغير الثابت وvar للمتغير القابل للتغيير."
+            hasAny(q, listOf("خطا", "error", "bug", "مشكل فالكود", "ماكيخدمش")) -> "صيفط ليا رسالة الخطأ كاملة والملف أو المقطع المرتبط بها. غادي نحدد السبب ونقترح إصلاحاً، وما غاديش نخمن من غير الأدلة."
+            else -> "وكيل البرمجة حاضر لمساعدتك فـ Python وHTML وKotlin وGodot. نقدر نفسر الكود ونراجع الأخطاء. توليد مشاريع كبيرة بشكل مستقل مازال محتاج دمج نموذج لغوي محلي حقيقي."
         }
         return AgentReply(AgentId.DEVELOPER, answer)
     }
 
     private fun studyReply(q: String): AgentReply {
         val answer = when {
-            q.contains("رياضيات") || q.contains("احسب") -> "وكيل التعلم يقدر يشرح الحساب خطوة بخطوة. كتب العملية كاملة، وغادي نبيّن طريقة الحل والنتيجة بلا ما نقفز على المراحل."
-            q.contains("شنو هو") -> "نقدر نفسّر المفهوم بطريقة مبسطة: تعريف قصير، مثال من الواقع، ثم خلاصة. كتب ليا اسم الموضوع اللي بغيتي تفهم."
-            q.contains("درس") || q.contains("تعلم") -> "باش تتعلم مزيان، نقسمو الموضوع لأجزاء صغيرة: الفكرة الأساسية، مثال تطبيقي، تمرين قصير، ثم تصحيح. عطيني عنوان الدرس."
-            else -> "أنا وكيل التعلم. نقدر نعاونك فالشرح والتبسيط والمراجعة. كتب السؤال أو الدرس اللي بغيتي."
+            hasAny(q, listOf("رياضيات", "احسب", "عملية حسابية")) -> "كتب العملية الحسابية كاملة. غادي نقسم الحل لمراحل ونوضح علاش استعملنا كل خطوة، ماشي غير نعطيك النتيجة."
+            hasAny(q, listOf("شنو هو", "ما معنى", "عرف لي")) -> "نشرح ليك المفهوم بهاد الترتيب: تعريف بسيط، مثال من الواقع، ثم خلاصة قصيرة. كتب اسم المفهوم أو الموضوع."
+            hasAny(q, listOf("درس", "تعلم", "راجع", "مراجعة")) -> "نقسمو الدرس لأجزاء صغيرة: الفكرة الأساسية، مثال تطبيقي، تمرين قصير، ثم التصحيح. كتب عنوان الدرس والمستوى الدراسي."
+            else -> "أنا وكيل التعلم. نقدر نعاونك فالشرح والتبسيط والمراجعة. عطيني السؤال أو عنوان الدرس."
         }
         return AgentReply(AgentId.STUDY, answer)
     }
 
     private fun plannerReply(q: String): AgentReply {
-        val answer = "وكيل التخطيط خدام محلياً. أي مشروع نقسموه إلى: 1) الهدف والمتطلبات، 2) التصميم، 3) التنفيذ على مراحل، 4) الاختبار وإصلاح الأخطاء، 5) إصدار قابل للاستعمال. عطيني وصف المشروع باش نبني ليك خطة دقيقة."
+        val answer = "غادي ننظم المشروع على مراحل واضحة:\n\n1. تحديد الهدف والنتيجة المطلوبة.\n2. جمع المتطلبات والقيود.\n3. تصميم البنية والواجهات.\n4. التنفيذ على أجزاء صغيرة.\n5. الاختبار وإصلاح الأخطاء.\n6. تجهيز إصدار قابل للاستعمال.\n\nكتب وصف المشروع والموارد المتاحة باش نخصص الخطة."
         return AgentReply(AgentId.PLANNER, answer)
+    }
+
+    private fun writerReply(q: String): AgentReply {
+        val answer = when {
+            q.contains("طلب عمل") -> "نموذج طلب عمل:\n\nإلى السيد/السيدة [المسؤول]\nالموضوع: طلب عمل\n\nيشرفني أن أتقدم إليكم بطلبي هذا قصد الاستفادة من فرصة عمل داخل مؤسستكم. أؤكد استعدادي للتعلم وتحمل المسؤولية والالتزام بمتطلبات العمل.\n\nوتفضلوا بقبول فائق الاحترام.\nالاسم: [اسمك]\nالهاتف: [رقم التواصل]"
+            hasAny(q, listOf("سيرة ذاتية", "cv")) -> "نقدر نجهز ليك CV منظم فيه: المعلومات المهنية، الهدف، التكوين، المهارات، التجارب والتداريب. عطيني المعطيات اللي بغيتي تدخل، وما ترسلش كلمات السر أو معلومات حساسة."
+            else -> "أنا وكيل الكتابة. نقدر نصيغ رسائل، طلبات إدارية، تقارير، فقرات وسير ذاتية. عطيني الموضوع، الجهة اللي غادي تقرا النص، واللغة المطلوبة."
+        }
+        return AgentReply(AgentId.WRITER, answer)
     }
 
     private fun generalReply(q: String): AgentReply {
         val answer = when {
-            q.contains("مرحبا") || q.contains("السلام") || q == "سلام" -> "مرحبا! أنا NOVA-ONE. اختار وكيلاً من الشريط أو خلّي Auto يختار حسب رسالتك."
-            q.contains("اسمك") || q.contains("شكون نتا") -> "أنا NOVA-ONE، مساعد محلي فيه نظام توجيه للوكلاء وأوامر هاتف محدودة."
-            q.contains("شكرا") -> "مرحبا، الخدمة ديالي نعاونك بمعلومات واضحة بلا ما نخترع أجوبة."
-            else -> "وصلاتني رسالتك. المحرك الحالي كيوجّه الطلبات لوكلاء متخصصين محلياً، ولكن مازال ما فيهش نموذج لغوي توليدي. نقدر نخدم الأوامر والمهارات المبرمجة، وما غاديش نخترع جواب على سؤال ما عنديش عليه معرفة."
+            hasAny(q, listOf("مرحبا", "السلام", "سلام")) -> "مرحبا بك فـ NOVA-ONE. اختار وكيلاً من الشريط أو خلي Auto يختار حسب رسالتك."
+            hasAny(q, listOf("اسمك", "شكون نتا")) -> "أنا NOVA-ONE، مساعد أندرويد فيه توجيه لوكلاء ومهارات محلية وأوامر محدودة."
+            q.contains("شكرا") -> "مرحبا. هدفي نعطيك جواب واضح ونبين ليك الحدود ديال الإمكانيات."
+            else -> "وصلاتني رسالتك. نقدر نوجّه الطلب لوكيل الهاتف أو البرمجة أو التعلم أو التخطيط أو الكتابة. ملاحظة: هاد النسخة كتستعمل مهارات محلية مبرمجة، ومازال ما فيهاش نموذج لغوي توليدي؛ لذلك ما غاديش ندّعي أنها كتفهم أي سؤال بحال ChatGPT."
         }
         return AgentReply(AgentId.GENERAL, answer)
     }
