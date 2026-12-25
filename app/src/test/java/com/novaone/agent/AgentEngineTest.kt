@@ -53,4 +53,13 @@ class AgentEngineTest {
         assertEquals(AgentId.GENERAL, reply.agent)
         assertTrue(reply.text.contains("نموذج لغوي توليدي"))
     }
+    @Test
+    fun deviceAgentRoutesExpandedCommands() {
+        assertEquals("launch:YouTube", AgentEngine.reply("افتح تطبيق YouTube").action)
+        assertEquals("tap:تسجيل الدخول", AgentEngine.reply("اضغط على تسجيل الدخول").action)
+        assertEquals("type:مرحبا", AgentEngine.reply("اكتب في الحقل مرحبا").action)
+        assertEquals("scroll_down", AgentEngine.reply("مرر للأسفل").action)
+        assertEquals("notifications", AgentEngine.reply("افتح الإشعارات").action)
+        assertEquals("quick_settings", AgentEngine.reply("افتح الإعدادات السريعة").action)
+    }
 }
