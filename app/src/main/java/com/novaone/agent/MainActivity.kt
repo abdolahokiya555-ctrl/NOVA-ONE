@@ -387,13 +387,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cloudAi.clearApiKey()
                 status.text = "تم حذف المفتاح المحفوظ من التطبيق."
                 button.text = "ربط Gemini API"
+                updateAiControls()
             }
             .setPositiveButton("حفظ") { _, _ ->
                 try {
                     cloudAi.saveApiKey(field.text.toString())
                     status.text = "الذكاء السحابي مربوط. الطلبات تُرسل عند إرسال رسالة فقط."
                     button.text = "إعداد مفتاح الذكاء السحابي"
-                    Toast.makeText(this, "تم حفظ المفتاح بشكل مشفّر.", Toast.LENGTH_LONG).show()
+                    activityScope.launch {
+                        runCatching { localAi.releaseLoadedModel() }
+                        updateAiControls()
+                        Toast.makeText(this@MainActivity, "تم حفظ المفتاح وتحرير ذاكرة النموذج المحلي لتخفيف الحمل.", Toast.LENGTH_LONG).show()
+                    }
                 } catch (error: Exception) {
                     Toast.makeText(this, error.message ?: "مفتاح غير صالح.", Toast.LENGTH_LONG).show()
                 }
