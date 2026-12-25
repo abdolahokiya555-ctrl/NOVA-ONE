@@ -33,6 +33,7 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
     private val browser = WebView(context)
     private var activeQuery = ""
     private var activeMode = "video"
+    private var activeEngine = "google"
 
     init {
         orientation = VERTICAL
@@ -87,6 +88,19 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
             }, LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) })
         }
         addView(modes, LayoutParams(LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(5) })
+
+        val engines = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        listOf("Google" to "google", "Bing" to "bing", "DuckDuckGo" to "duckduckgo").forEach { (label, engine) ->
+            engines.addView(Button(context).apply {
+                text = label
+                textSize = 10f
+                minHeight = dp(34)
+                setTextColor(white)
+                background = rounded(0xFF293B55.toInt(), 15)
+                setOnClickListener { search(queryInput.text.toString().ifBlank { activeQuery }, "all", activeMode, engine) }
+            }, LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(5) })
+        }
+        addView(engines, LayoutParams(LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(2) })
 
         val sources = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val chips = LinearLayout(context).apply {
@@ -163,7 +177,7 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
         })
     }
 
-    fun search(query: String, source: String = "all", mode: String = activeMode) {
+    fun search(query: String, source: String = "all", mode: String = activeMode, engine: String = activeEngine) {
         val clean = query.trim()
         if (clean.isBlank()) {
             Toast.makeText(context, "كتب موضوع البحث أولاً.", Toast.LENGTH_SHORT).show()
@@ -171,11 +185,29 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
         }
         activeQuery = clean
         activeMode = mode
+        activeEngine = engine
         queryInput.setText(clean)
         val scoped = if (source == "all") clean else "$clean site:$source"
         val encoded = URLEncoder.encode(scoped, StandardCharsets.UTF_8.name())
-        val type = when (activeMode) { "images" -> "&tbm=isch"; "news" -> "&tbm=nws"; "video" -> "&tbm=vid"; else -> "" }
-        browser.loadUrl("https://www.google.com/search?igu=1$type&q=$encoded")
+        val destination = when (activeEngine) {
+            "bing" -> when (activeMode) {
+                "video" -> "https://www.bing.com/videos/search?q=$encoded"
+                "images" -> "https://www.bing.com/images/search?q=$encoded"
+                "news" -> "https://www.bing.com/news/search?q=$encoded"
+                else -> "https://www.bing.com/search?q=$encoded"
+            }
+            "duckduckgo" -> when (activeMode) {
+                "video" -> "https://duckduckgo.com/?q=$encoded&iax=videos&ia=videos"
+                "images" -> "https://duckduckgo.com/?q=$encoded&iax=images&ia=images"
+                "news" -> "https://duckduckgo.com/?q=$encoded&ia=news"
+                else -> "https://duckduckgo.com/?q=$encoded&ia=web"
+            }
+            else -> {
+                val type = when (activeMode) { "images" -> "&tbm=isch"; "news" -> "&tbm=nws"; "video" -> "&tbm=vid"; else -> "" }
+                "https://www.google.com/search?igu=1$type&q=$encoded"
+            }
+        }
+        browser.loadUrl(destination)
         if (visibility != View.VISIBLE) visibility = View.VISIBLE
     }
 
