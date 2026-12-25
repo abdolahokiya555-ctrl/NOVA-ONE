@@ -36,8 +36,9 @@ class AgentGatewayClient(private val context: Context) {
     }
 
     fun testConnection(): String {
-        val root = JSONObject(request("GET", "${baseUrl()}/ok", null))
-        return root.optString("status").ifBlank { "connected" }
+        val response = request("GET", "${baseUrl()}/ok", null)
+        val root = runCatching { JSONObject(response) }.getOrNull()
+        return root?.optString("status")?.ifBlank { null } ?: "connected"
     }
 
     fun runTask(task: String): String {
