@@ -9,27 +9,28 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import kotlin.math.abs
 
 /**
  * User-enabled accessibility bridge for explicit NOVA commands.
- * It performs only a single requested navigation/scroll/tap operation.
+ * The avatar is rendered only while the user has enabled the floating assistant.
  */
 class NovaAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
-    private var floatingBubble: TextView? = null
+    private var floatingRoot: FrameLayout? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
 
     companion object {
         @Volatile private var active: NovaAccessibilityService? = null
-
-        fun execute(command: String): Boolean {
-            val service = active ?: return false
-            return service.performCommand(command)
-        }
-
+        fun execute(command: String): Boolean = active?.performCommand(command) ?: false
         fun toggleFloatingAssistant(): Boolean {
             val service = active ?: return false
             service.toggleBubble()
@@ -45,107 +46,134 @@ class NovaAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
-    /**
-     * A single lightweight accessibility overlay. It does not poll the screen,
-     * run animations, or inspect other apps while idle.
-     */
     private fun toggleBubble() {
-        if (floatingBubble != null) {
+        if (floatingRoot != null) {
             removeBubble()
             return
         }
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val density = resources.displayMetrics.density
-        val bubble = TextView(this).apply {
-            text = "👩🏻‍💻"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            contentDescription = "NOVA assistant. Double tap to open."
-            setTextColor(Color.WHITE)
+        val root = FrameLayout(this).apply {
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                cornerRadius = 18 * density
+            }
+            clipChildren = false
+            clipToPadding = false
+        }
+        val web = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = false
+            settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            settings.setSupportZoom(false)
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+            addJavascriptInterface(AvatarBridge(), "NovaBridge")
+            loadUrl("file:///android_asset/nova_avatar.html")
+        }
+        root.addView(web, FrameLayout.LayoutParams(
+            (166 * density).toInt(), (218 * density).toInt(), Gravity.CENTER
+        ))
+        val handle = TextView(this).apply {
+            text = "NOVA  ⋮"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding((12*density).toInt(), (5*density).toInt(), (12*density).toInt(), (5*density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * density
                 setColor(Color.rgb(37, 61, 91))
-                setStroke((2 * density).toInt(), Color.rgb(101, 214, 196))
+                setStroke((1.5*density).toInt(), Color.rgb(101, 214, 196))
             }
             elevation = 8 * density
             isClickable = true
+            setOnClickListener {
+                val launch = Intent(this@NovaAccessibilityService, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                runCatching { startActivity(launch) }
+            }
         }
+        val handleParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        )
+        root.addView(handle, handleParams)
+
         val params = WindowManager.LayoutParams(
-            (58 * density).toInt(),
-            (58 * density).toInt(),
+            (178 * density).toInt(), (246 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (12 * density).toInt()
-            y = (180 * density).toInt()
+            x = (8 * density).toInt()
+            y = (150 * density).toInt()
         }
-
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var dragged = false
-        bubble.setOnTouchListener { view, event ->
+        handle.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startX = params.x
-                    startY = params.y
+                    downX = event.rawX; downY = event.rawY
+                    startX = params.x; startY = params.y
                     dragged = false
-                    true
+                    false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (kotlin.math.abs(dx) > 7 * density || kotlin.math.abs(dy) > 7 * density) dragged = true
+                    val dx = event.rawX - downX; val dy = event.rawY - downY
+                    if (abs(dx) > 5*density || abs(dy) > 5*density) dragged = true
                     if (dragged) {
                         params.x = startX + dx.toInt()
                         params.y = startY + dy.toInt()
-                        runCatching { wm.updateViewLayout(view, params) }
+                        runCatching { wm.updateViewLayout(root, params) }
                     }
-                    true
+                    dragged
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (!dragged) {
-                        val launch = Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        }
-                        runCatching { startActivity(launch) }
-                    }
-                    true
-                }
-                else -> true
+                MotionEvent.ACTION_UP -> dragged
+                else -> false
             }
         }
         runCatching {
-            wm.addView(bubble, params)
+            wm.addView(root, params)
             windowManager = wm
-            floatingBubble = bubble
+            floatingRoot = root
             bubbleParams = params
         }
     }
 
+    private inner class AvatarBridge {
+        @JavascriptInterface fun openAssistant() {
+            val launch = Intent(this@NovaAccessibilityService, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            runCatching { startActivity(launch) }
+        }
+    }
+
     private fun removeBubble() {
-        val bubble = floatingBubble ?: return
-        runCatching { windowManager?.removeView(bubble) }
-        floatingBubble = null
+        val root = floatingRoot ?: return
+        runCatching { (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() } }
+        runCatching { windowManager?.removeView(root) }
+        floatingRoot = null
         bubbleParams = null
         windowManager = null
     }
 
-    private fun performCommand(command: String): Boolean {
-        return when (command) {
-            "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
-            "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
-            "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-            "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-            "scroll_up" -> scrollFocused(forward = false)
-            "scroll_down" -> scrollFocused(forward = true)
-            else -> if (command.startsWith("tap:")) tapVisibleText(command.removePrefix("tap:")) else false
-        }
+    private fun performCommand(command: String): Boolean = when (command) {
+        "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+        "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+        "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        "scroll_up" -> scrollFocused(forward = false)
+        "scroll_down" -> scrollFocused(forward = true)
+        else -> if (command.startsWith("tap:")) tapVisibleText(command.removePrefix("tap:")) else false
     }
 
     private fun scrollFocused(forward: Boolean): Boolean {
@@ -172,9 +200,7 @@ class NovaAccessibilityService : AccessibilityService() {
         for (node in matches) {
             var candidate: AccessibilityNodeInfo? = node
             while (candidate != null) {
-                if (candidate.isClickable && candidate.isEnabled) {
-                    return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                }
+                if (candidate.isClickable && candidate.isEnabled) return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 candidate = candidate.parent
             }
         }
