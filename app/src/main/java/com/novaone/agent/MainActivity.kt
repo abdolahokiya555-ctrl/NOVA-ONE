@@ -206,6 +206,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         statusCard.addView(wakeStatus)
         statusCard.addView(wakeButton)
         statusCard.addView(Button(this).apply {
+            text = "إظهار NOVA فوق التطبيقات"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener {
+                if (NovaAccessibilityService.toggleFloatingAssistant()) {
+                    Toast.makeText(this@MainActivity, "تم تبديل الفقاعة العائمة. تقدر تحركها وتضغط عليها لفتح NOVA.", Toast.LENGTH_LONG).show()
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("تفعيل خدمة التحكم")
+                        .setMessage("خاصك تفعّل خدمة NOVA من إمكانية الوصول أولاً. من بعد رجع للتطبيق واضغط على الزر مرة أخرى.")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("فتح الإعدادات") { _, _ ->
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        .show()
+                }
+            }
+        })
+        statusCard.addView(Button(this).apply {
             text = "إعدادات الصوت وتحسين النطق"
             textSize = 12f
             setTextColor(white)
