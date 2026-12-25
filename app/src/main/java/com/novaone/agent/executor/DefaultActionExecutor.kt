@@ -9,12 +9,19 @@ import com.novaone.agent.device.accessibility.AccessibilityVerification
 import com.novaone.agent.device.accessibility.GlobalAccessibilityAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class DefaultActionExecutor(context: Context, private val accessibility: AccessibilityController) : ActionExecutor {
+    companion object { private val executionMutex = Mutex() }
+
     private val appContext = context.applicationContext
     private val packageManager: PackageManager = appContext.packageManager
 
-    override suspend fun execute(command: NovaCommand): ActionResult {
+    override suspend fun execute(command: NovaCommand): ActionResult =
+        executionMutex.withLock { executeLocked(command) }
+
+    private suspend fun executeLocked(command: NovaCommand): ActionResult {
         if (command.requiresConfirmation) {
             return result(command, ActionStatus.CONFIRMATION_REQUIRED, "USER_CONFIRMATION_REQUIRED",
                 "This command requires explicit user confirmation before execution.", true)
