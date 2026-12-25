@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nova-one-standalone-android
+  group: nova-one-standalone-overlay-build
   cancel-in-progress: false
 
 jobs:
@@ -34,6 +34,6 @@ jobs:
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: NOVA-ONE-standalone-v1.2.0
+          name: NOVA-ONE-standalone-v1.3.0
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
