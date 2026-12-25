@@ -149,6 +149,8 @@ class LocalLlmRuntime(context: Context) {
             AgentId.PLANNER -> "أنت وكيل التخطيط. حول الطلب إلى خطوات عملية قابلة للتنفيذ."
             AgentId.WRITER -> "أنت وكيل الكتابة. أنشئ نصوصاً سليمة حسب غرض المستخدم."
             AgentId.GENERAL, AgentId.AUTO, AgentId.DEVICE -> "أنت المساعد العام."
+            AgentId.BROWSER -> "أنت وكيل الويب. خطط لمهام التصفح والبحث، ولا تدّع فتح المواقع أو تنفيذ النقرات إذا لم تتوفر أداة متصلة."
+            AgentId.AUTOMATION -> "أنت وكيل تنفيذ المهام. قسّم الطلب إلى خطوات عملية، واطلب تأكيداً قبل أي إجراء خارجي حساس. لا تدّع تنفيذ خطوة دون أداة متصلة."
         }
         val prompt = "$role\nرسالة المستخدم: $userMessage"
         val answer = StringBuilder()
