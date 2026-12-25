@@ -38,7 +38,7 @@ The original Gemma 3 1B IT int4 LiteRT-LM model can still be downloaded separate
 ## Capability boundaries
 
 - Agent roles are prompt configurations for one selected model, not separate independent AI models.
-- Phone actions remain limited to explicit Android intents such as opening Wi-Fi settings, Bluetooth settings, general settings, and camera.
+- Phone actions remain limited to explicit Android intents such as opening Wi-Fi settings, Bluetooth settings, general settings, and camera. Every supported action now displays a confirmation dialog before Android is opened; cancelling leaves the device unchanged.
 - The Accessibility Service is passive only. It does not tap, type, read passwords, or navigate through other apps.
 - Conversation history stays in app storage by default. Cloud requests send only the current message unless the user explicitly enables **share last 8 messages** in the Gemini settings. The setting is off by default and can be switched off again at any time.
 
