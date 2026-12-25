@@ -16,6 +16,9 @@ import android.content.Context
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.util.Log
+import androidx.webkit.WebViewAssetLoader
 import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -51,19 +54,40 @@ class NovaAccessibilityService : AccessibilityService() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val density = resources.displayMetrics.density
         val root = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
         val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false
-            settings.allowFileAccess = true
-            settings.allowFileAccessFromFileURLs = true
-            settings.allowUniversalAccessFromFileURLs = true
+            settings.allowFileAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             settings.allowContentAccess = false
             settings.setSupportZoom(false)
-            webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
-            loadUrl("file:///android_asset/nova_avatar.html")
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                    Log.d("NOVA-Avatar", message.message())
+                    return true
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?) =
+                    request?.url?.let { assetLoader.shouldInterceptRequest(it) }
+                        ?: super.shouldInterceptRequest(view, request)
+
+                override fun onReceivedError(
+                    view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        Log.e("NOVA-Avatar", "Avatar page failed: " + error?.description)
+                    }
+                }
+            }
+            loadUrl("https://appassets.androidplatform.net/assets/nova_avatar.html")
         }
         root.addView(web, FrameLayout.LayoutParams((166 * density).toInt(), (218 * density).toInt(), Gravity.CENTER))
         val handle = TextView(this).apply {
