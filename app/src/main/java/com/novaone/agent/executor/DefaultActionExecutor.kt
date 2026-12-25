@@ -31,6 +31,8 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
                 NovaAction.GLOBAL_RECENTS -> globalAction(command, GlobalAccessibilityAction.RECENTS)
                 NovaAction.GLOBAL_NOTIFICATIONS -> globalAction(command, GlobalAccessibilityAction.NOTIFICATIONS)
                 NovaAction.GLOBAL_QUICK_SETTINGS -> globalAction(command, GlobalAccessibilityAction.QUICK_SETTINGS)
+                NovaAction.GLOBAL_LOCK_SCREEN -> globalAction(command, GlobalAccessibilityAction.LOCK_SCREEN)
+                NovaAction.GLOBAL_POWER_DIALOG -> globalAction(command, GlobalAccessibilityAction.POWER_DIALOG)
             }
         } catch (error: SecurityException) {
             result(command, ActionStatus.PERMISSION_REQUIRED, "PERMISSION_DENIED",
