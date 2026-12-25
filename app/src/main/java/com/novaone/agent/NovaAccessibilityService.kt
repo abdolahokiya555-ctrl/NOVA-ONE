@@ -55,6 +55,7 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun openAssistant() {
         val launch = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra("nova_start_voice", true)
         }
         runCatching { startActivity(launch) }
     }
@@ -226,13 +227,27 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun launchAppByLabel(rawLabel: String): Boolean {
         val label = rawLabel.trim()
         if (label.isEmpty()) return false
+        val aliases = mapOf(
+            "يوتيوب" to listOf("youtube", "com.google.android.youtube"),
+            "youtube" to listOf("youtube", "com.google.android.youtube"),
+            "واتساب" to listOf("whatsapp", "com.whatsapp"),
+            "whatsapp" to listOf("whatsapp", "com.whatsapp"),
+            "تيليجرام" to listOf("telegram", "org.telegram.messenger"),
+            "telegram" to listOf("telegram", "org.telegram.messenger"),
+            "كروم" to listOf("chrome", "com.android.chrome"),
+            "chrome" to listOf("chrome", "com.android.chrome"),
+            "فيسبوك" to listOf("facebook", "com.facebook.katana"),
+            "انستغرام" to listOf("instagram", "com.instagram.android")
+        )
+        val searchTerms = aliases[label.lowercase()] ?: listOf(label)
         val pm = packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val matches = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
-        val match = matches.firstOrNull {
-            it.loadLabel(pm).toString().equals(label, ignoreCase = true) ||
-                it.activityInfo.packageName.equals(label, ignoreCase = true)
-        } ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(label, ignoreCase = true) }
+        val match = searchTerms.firstNotNullOfOrNull { term -> matches.firstOrNull {
+            it.loadLabel(pm).toString().equals(term, ignoreCase = true) ||
+                it.activityInfo.packageName.equals(term, ignoreCase = true) ||
+                it.activityInfo.packageName.contains(term, ignoreCase = true)
+        } ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(term, ignoreCase = true) } }
         val pkg = match?.activityInfo?.packageName ?: return false
         val intent = pm.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         return runCatching { startActivity(intent); true }.getOrDefault(false)
