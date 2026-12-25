@@ -50,32 +50,68 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
         }
     }
 
-    private suspend fun openApp(command: NovaCommand): ActionResult = withContext(Dispatchers.IO) {
-        val packageName = command.params["package"]?.trim().orEmpty()
-        val label = command.params["label"]?.trim().orEmpty()
-        if (packageName.isBlank() && label.isBlank()) {
-            return@withContext result(command, ActionStatus.FAILED, "APP_IDENTIFIER_MISSING",
-                "Provide an app package name or launcher label.", true)
+    private suspend fun openApp(command: NovaCommand): ActionResult {
+        val launch = withContext(Dispatchers.IO) {
+            val packageName = command.params["package"]?.trim().orEmpty()
+            val label = command.params["label"]?.trim().orEmpty()
+            if (packageName.isBlank() && label.isBlank()) {
+                return@withContext null to result(
+                    command, ActionStatus.FAILED, "APP_IDENTIFIER_MISSING",
+                    "Provide an app package name or launcher label.", true
+                )
+            }
+            val intent = if (packageName.isNotBlank()) packageManager.getLaunchIntentForPackage(packageName)
+                else findLaunchIntentByLabel(label)
+            if (intent == null) {
+                return@withContext null to result(
+                    command, ActionStatus.FAILED, "APP_NOT_FOUND",
+                    "No launchable application matched the requested identifier.", true
+                )
+            }
+            val expectedPackage = intent.component?.packageName ?: packageName
+            if (expectedPackage.isBlank()) {
+                return@withContext null to result(
+                    command, ActionStatus.FAILED, "APP_PACKAGE_UNRESOLVED",
+                    "The launch intent did not expose a target package.", true
+                )
+            }
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                appContext.startActivity(intent)
+                expectedPackage to null
+            } catch (error: SecurityException) {
+                null to result(command, ActionStatus.PERMISSION_REQUIRED, "APP_LAUNCH_PERMISSION_DENIED",
+                    error.message ?: "Android denied launching this application.", true)
+            } catch (error: Exception) {
+                null to result(command, ActionStatus.FAILED, "APP_LAUNCH_FAILED",
+                    error.message ?: error.javaClass.simpleName, true)
+            }
         }
-        val launchIntent = if (packageName.isNotBlank()) packageManager.getLaunchIntentForPackage(packageName)
-            else findLaunchIntentByLabel(label)
-        if (launchIntent == null) {
-            return@withContext result(command, ActionStatus.FAILED, "APP_NOT_FOUND",
-                "No launchable application matched the requested identifier.", true)
+        val expectedPackage = launch.first
+        val immediateFailure = launch.second
+        if (immediateFailure != null) return immediateFailure
+        if (expectedPackage == null) {
+            return result(command, ActionStatus.FAILED, "APP_PACKAGE_UNRESOLVED",
+                "The requested application package could not be resolved.", true)
         }
-        try {
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            appContext.startActivity(launchIntent)
-            result(command, ActionStatus.UNVERIFIED, "LAUNCH_REQUEST_ACCEPTED",
-                "Android accepted the launch request, but the target foreground window has not yet been independently verified.",
-                true, mapOf("package" to (launchIntent.component?.packageName ?: packageName.ifBlank { label })))
-        } catch (error: SecurityException) {
-            result(command, ActionStatus.PERMISSION_REQUIRED, "APP_LAUNCH_PERMISSION_DENIED",
-                error.message ?: "Android denied launching this application.", true)
-        } catch (error: Exception) {
-            result(command, ActionStatus.FAILED, "APP_LAUNCH_FAILED",
-                error.message ?: error.javaClass.simpleName, true)
+        val verification = accessibility.awaitForegroundPackage(expectedPackage, 2500L)
+        val status = when (verification.verification) {
+            AccessibilityVerification.VERIFIED_SUCCESS -> ActionStatus.VERIFIED_SUCCESS
+            AccessibilityVerification.UNVERIFIED -> ActionStatus.UNVERIFIED
+            AccessibilityVerification.FAILED -> ActionStatus.FAILED
+            AccessibilityVerification.PERMISSION_REQUIRED -> ActionStatus.PERMISSION_REQUIRED
         }
+        return ActionResult(
+            command.commandId,
+            status,
+            verification.code,
+            if (status == ActionStatus.PERMISSION_REQUIRED)
+                "Launch was requested, but foreground verification requires Accessibility permission. ${verification.message}"
+            else verification.message,
+            verification.recoverable,
+            verification.timestamp,
+            verification.evidence + mapOf("launchRequestedPackage" to expectedPackage)
+        )
     }
 
     private fun findLaunchIntentByLabel(label: String): Intent? {
