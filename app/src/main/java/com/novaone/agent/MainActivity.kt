@@ -20,6 +20,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -49,6 +50,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var agentStrip: LinearLayout
     private lateinit var aiStatus: TextView
     private lateinit var aiButton: Button
+    private lateinit var cloudStatus: TextView
+    private lateinit var cloudButton: Button
     private lateinit var wakeButton: Button
     private lateinit var wakeStatus: TextView
     private var wakeRecognizer: SpeechRecognizer? = null
@@ -59,6 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
+    private val cloudAi by lazy { CloudAiClient(applicationContext) }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -77,6 +81,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         buildInterface()
         updateAiControls()
+        updateCloudControls()
         updateWakeControls()
         if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
         activityScope.launch {
@@ -136,7 +141,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = Typeface.DEFAULT_BOLD
         })
         statusCard.addView(TextView(this).apply {
-            text = "النموذج كيتشغل محلياً بعد التحميل • بلا API سحابية"
+            text = "Google AI Studio للنماذج السحابية، وGemma كبديل محلي بلا إنترنت."
             textSize = 11f
             setTextColor(muted)
         })
@@ -167,8 +172,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(0xFF4B477F.toInt(), 14)
             setOnClickListener { toggleWakeWord() }
         }
+        cloudStatus = TextView(this).apply {
+            text = "Google AI Studio غير مهيأ."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(3))
+        }
+        cloudButton = Button(this).apply {
+            text = "إعداد Google AI Studio واختيار النموذج"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener { showAiStudioSettings() }
+        }
         statusCard.addView(wakeStatus)
         statusCard.addView(wakeButton)
+        statusCard.addView(cloudStatus)
+        statusCard.addView(cloudButton)
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
 
@@ -317,26 +337,125 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         activityScope.launch {
-            val useModel = !isLocalUtility && reply.action == null &&
-                reply.agent != AgentId.DEVICE && localAi.isReady()
+            val needsAi = !isLocalUtility && reply.action == null && reply.agent != AgentId.DEVICE
+            val useCloud = needsAi && cloudAi.isConfigured()
+            val useLocal = needsAi && !useCloud && localAi.isReady()
             agentStatus.text = when {
-                useModel -> "NOVA LOCAL AI • كيعالج الطلب على الهاتف..."
-                !isLocalUtility && reply.action == null && reply.agent != AgentId.DEVICE ->
-                    "النموذج المحلي غير مفعّل"
+                useCloud -> "GOOGLE AI STUDIO • ${cloudAi.selectedModel()} كيعالج الطلب..."
+                useLocal -> "NOVA GEMMA LOCAL • كيعالج الطلب على الهاتف..."
+                needsAi -> "اختار Google AI Studio أو فعّل Gemma المحلي"
                 else -> "${reply.agent.title} • ${reply.agent.subtitle}"
             }
-            val answer = if (useModel) {
-                runCatching { localAi.reply(message, reply.agent) }
+            val answer = when {
+                useCloud -> runCatching {
+                    withContext(Dispatchers.IO) {
+                        cloudAi.reply(message, reply.agent, ConversationMemory.load(this@MainActivity))
+                    }
+                }.getOrElse { cloudError ->
+                    if (localAi.isReady()) {
+                        runCatching { localAi.reply(message, reply.agent) }.getOrElse {
+                            "تعذر الاتصال بـ Google AI Studio: ${cloudError.message ?: "خطأ غير معروف"}"
+                        }
+                    } else {
+                        "تعذر الاتصال بـ Google AI Studio: ${cloudError.message ?: "خطأ غير معروف"}"
+                    }
+                }
+                useLocal -> runCatching { localAi.reply(message, reply.agent) }
                     .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
-            } else if (!isLocalUtility && reply.action == null && reply.agent != AgentId.DEVICE) {
-                "الذكاء الاصطناعي المحلي مازال ما تفعّلش. اضغط على زر تحميل/تشغيل النموذج اللي فوق، ومن بعد عاود رسالتك. ما كاين حتى API أو مفتاح مطلوب."
-            } else {
-                reply.text
+                needsAi -> "مازال ما تفعّل حتى محرك ذكاء اصطناعي. افتح إعداد Google AI Studio وأدخل المفتاح لاكتشاف النماذج، أو حمّل Gemma المحلي."
+                else -> reply.text
             }
             addMessage(reply.agent.title, answer)
             performLocalAction(reply.action)
             speak(answer)
         }
+    }
+
+    private fun updateCloudControls() {
+        cloudStatus.text = if (cloudAi.isConfigured()) {
+            "Google AI Studio متصل بالإعدادات • النموذج: ${cloudAi.selectedModel()}"
+        } else {
+            "Google AI Studio غير مهيأ • المفتاح كيتخزن مشفراً على الهاتف."
+        }
+    }
+
+    private fun showAiStudioSettings() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val explanation = TextView(this).apply {
+            text = "دخل مفتاح Google AI Studio. غادي يكتاشف التطبيق النماذج اللي كيدعمها المفتاح، وتقدر تختار النموذج اللي بغيتي."
+            textSize = 13f
+            setTextColor(white)
+        }
+        val keyInput = EditText(this).apply {
+            hint = if (cloudAi.isConfigured()) "المفتاح محفوظ. اكتب مفتاحاً جديداً للتبديل" else "Google AI Studio API key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        val modelLabel = TextView(this).apply {
+            text = "النموذج الحالي: ${cloudAi.selectedModel()}"
+            textSize = 12f
+            setTextColor(accent)
+            setPadding(0, dp(10), 0, dp(8))
+        }
+        val fetchButton = Button(this).apply {
+            text = "حفظ المفتاح وجلب النماذج"
+            setTextColor(navy)
+            background = rounded(accent, 14)
+        }
+        container.addView(explanation)
+        container.addView(keyInput)
+        container.addView(modelLabel)
+        container.addView(fetchButton)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Google AI Studio")
+            .setView(container)
+            .setNegativeButton("إغلاق", null)
+            .create()
+        fetchButton.setOnClickListener {
+            val newKey = keyInput.text.toString().trim()
+            try {
+                if (newKey.isNotBlank()) cloudAi.saveApiKey(newKey)
+                check(cloudAi.isConfigured()) { "دخل مفتاح Google AI Studio أولاً." }
+            } catch (error: Exception) {
+                Toast.makeText(this, error.message ?: "المفتاح غير صالح.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            fetchButton.isEnabled = false
+            fetchButton.text = "جاري جلب النماذج..."
+            activityScope.launch {
+                try {
+                    val models = withContext(Dispatchers.IO) { cloudAi.listModels() }
+                    if (models.isEmpty()) {
+                        modelLabel.text = "ما لقيتش نماذج كتدعم generateContent لهاد المفتاح."
+                    } else {
+                        val labels = models.map { "${it.displayName}  •  ${it.id}" }.toTypedArray()
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("اختار نموذج Google AI Studio")
+                            .setItems(labels) { _, which ->
+                                cloudAi.setModel(models[which].id)
+                                modelLabel.text = "النموذج المختار: ${models[which].id}"
+                                updateCloudControls()
+                            }
+                            .setNegativeButton("إلغاء", null)
+                            .show()
+                        modelLabel.text = "تلقاو ${models.size} نموذج متاح. اختار النموذج من اللائحة."
+                    }
+                    updateCloudControls()
+                } catch (error: Exception) {
+                    modelLabel.text = "فشل جلب النماذج: ${error.message ?: "خطأ غير معروف"}"
+                    Toast.makeText(this@MainActivity, modelLabel.text, Toast.LENGTH_LONG).show()
+                } finally {
+                    fetchButton.isEnabled = true
+                    fetchButton.text = "إعادة جلب النماذج"
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun updateWakeControls() {
