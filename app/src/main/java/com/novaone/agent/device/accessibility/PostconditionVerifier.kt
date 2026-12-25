@@ -9,7 +9,8 @@ data class AccessibilityWindowSnapshot(
     val packageName: String,
     val windowFingerprint: String,
     val focusedEditableText: String? = null,
-    val target: AccessibilityTargetSnapshot? = null
+    val target: AccessibilityTargetSnapshot? = null,
+    val focusedEditableIdentity: String? = null
 )
 
 data class AccessibilityTargetSnapshot(
@@ -59,7 +60,10 @@ object PostconditionVerifier {
         }
         val actual = after?.focusedEditableText
         val previous = before.focusedEditableText
-        val verified = actual != null && actual == expectedText && actual != previous
+        val sameFocusedField = before.focusedEditableIdentity != null &&
+            before.focusedEditableIdentity == after?.focusedEditableIdentity
+        val verified = sameFocusedField && actual != null &&
+            actual == expectedText && actual != previous
         return if (verified) {
             PostconditionDecision(true, "FOCUSED_FIELD_VALUE_CHANGED",
                 "The focused editable field changed to the requested value.",
@@ -71,6 +75,7 @@ object PostconditionVerifier {
                 "The focused field's value did not demonstrably change to the requested value.",
                 mapOf("beforeAvailable" to (previous != null).toString(),
                     "afterAvailable" to (actual != null).toString(),
+                    "sameFocusedField" to sameFocusedField.toString(),
                     "afterMatchesRequested" to (actual == expectedText).toString()))
         }
     }
