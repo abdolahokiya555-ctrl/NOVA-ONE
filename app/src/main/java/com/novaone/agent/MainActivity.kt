@@ -712,13 +712,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startOnDeviceSpeechRecognition() {
-        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            Toast.makeText(this, "التعرف الصوتي المحلي بالعربية غير متاح على هذا الجهاز. استعمل زر الميكروفون يدوياً أو فعّل حزمة صوت محلية مدعومة.", Toast.LENGTH_LONG).show()
+        val onDeviceAvailable = Build.VERSION.SDK_INT >= 31 &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        if (!onDeviceAvailable) {
+            AlertDialog.Builder(this)
+                .setTitle("محرك الصوت المحلي غير متاح")
+                .setMessage("يمكن استعمال محرك التعرف الصوتي المثبت في أندرويد. قد يعالج مزود النظام الصوت عبر الإنترنت حسب إعداداته. لن يبدأ التسجيل إلا بعد موافقتك.")
+                .setNegativeButton("إلغاء") { _, _ -> resumeWakeService() }
+                .setPositiveButton("استعمال محرك النظام") { _, _ -> startSpeechRecognition(useOnDevice = false) }
+                .show()
+            return
+        }
+        startSpeechRecognition(useOnDevice = true)
+    }
+
+    private fun startSpeechRecognition(useOnDevice: Boolean) {
+        runCatching { wakeRecognizer?.destroy() }
+        val recognizer = runCatching {
+            if (useOnDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            else SpeechRecognizer.createSpeechRecognizer(this)
+        }.getOrElse {
+            Toast.makeText(this, "محرك التعرف الصوتي غير متاح.", Toast.LENGTH_LONG).show()
             resumeWakeService()
             return
         }
-        runCatching { wakeRecognizer?.destroy() }
-        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
         wakeRecognizer = recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
@@ -738,7 +755,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onError(error: Int) {
                 wakeRecognizer?.destroy()
                 wakeRecognizer = null
-                Toast.makeText(this@MainActivity, "ما قدرش يتعرف على الكلام محلياً. جرّب مرة أخرى.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "محرك الصوت ما قدرش يتعرف على الكلام. جرّب مرة أخرى.", Toast.LENGTH_LONG).show()
                 resumeWakeService()
             }
             override fun onBeginningOfSpeech() {}
@@ -756,7 +773,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runCatching { recognizer.startListening(speechIntent) }.onFailure {
             wakeRecognizer?.destroy()
             wakeRecognizer = null
-            Toast.makeText(this, "تعذر بدء التعرف الصوتي المحلي.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "تعذر بدء محرك التعرف الصوتي.", Toast.LENGTH_LONG).show()
             resumeWakeService()
         }
     }
