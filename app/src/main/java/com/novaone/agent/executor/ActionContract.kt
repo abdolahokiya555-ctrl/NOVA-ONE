@@ -17,7 +17,7 @@ data class NovaCommand(
     }
 }
 
-enum class ActionStatus { VERIFIED_SUCCESS, UNVERIFIED, FAILED, PERMISSION_REQUIRED }
+enum class ActionStatus { VERIFIED_SUCCESS, UNVERIFIED, FAILED, PERMISSION_REQUIRED, CONFIRMATION_REQUIRED }
 
 data class ActionFailure(val code: String, val message: String, val recoverable: Boolean, val timestamp: Long) {
     init { require(code.isNotBlank()); require(message.isNotBlank()); require(timestamp > 0L) }
