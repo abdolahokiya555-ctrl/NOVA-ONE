@@ -8,7 +8,7 @@ import org.junit.Test
 class NovaCommandFactoryTest {
     @Test
     fun mapsTapCommandToTypedAccessibilityAction() {
-        val command = NovaCommandFactory.fromLegacyAction("id-1", "tap:Settings")
+        val command = NovaCommandFactory.fromDeviceActionSpec("id-1", "tap:Settings")
         assertEquals(NovaAction.ACCESSIBILITY_TAP, command?.action)
         assertEquals("Settings", command?.params?.get("text"))
         assertFalse(command?.requiresConfirmation ?: true)
@@ -16,18 +16,18 @@ class NovaCommandFactoryTest {
 
     @Test
     fun mapsMissingApplicationToOpenAppIntent() {
-        val command = NovaCommandFactory.fromLegacyAction("id-2", "launch:app-that-is-not-installed")
+        val command = NovaCommandFactory.fromDeviceActionSpec("id-2", "launch:app-that-is-not-installed")
         assertEquals(NovaAction.OPEN_APP, command?.action)
         assertEquals("app-that-is-not-installed", command?.params?.get("label"))
     }
 
     @Test
     fun rejectsEmptyTapTarget() {
-        assertNull(NovaCommandFactory.fromLegacyAction("id-3", "tap:"))
+        assertNull(NovaCommandFactory.fromDeviceActionSpec("id-3", "tap:"))
     }
 
     @Test
     fun rejectsUnknownLegacyAction() {
-        assertNull(NovaCommandFactory.fromLegacyAction("id-4", "format:device"))
+        assertNull(NovaCommandFactory.fromDeviceActionSpec("id-4", "format:device"))
     }
 }
