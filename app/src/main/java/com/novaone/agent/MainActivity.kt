@@ -434,6 +434,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> AgentEngine.reply(message, selectedAgent)
         }
 
+        NovaAccessibilityService.setAvatarState("thinking")
         activityScope.launch {
             val needsAi = !isLocalUtility && reply.action == null && reply.agent != AgentId.DEVICE
             val useCloud = needsAi && cloudAi.isConfigured()
@@ -464,6 +465,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> reply.text
             }
             addMessage(reply.agent.title, answer)
+            NovaAccessibilityService.setAvatarState("speaking")
             performLocalAction(reply.action)
             speak(answer)
         }
@@ -956,6 +958,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceRecognition() {
+        NovaAccessibilityService.setAvatarState("listening")
         if (wakePrefs.getBoolean("wake_enabled", false)) stopService(Intent(this, WakeWordService::class.java))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -1055,17 +1058,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         if (!ttsReady || tts == null) {
+            NovaAccessibilityService.setAvatarState("idle")
             resumeWakeService()
             return
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                if (utteranceId == "nova_reply") runOnUiThread { resumeWakeService() }
+                if (utteranceId == "nova_reply") runOnUiThread {
+                    NovaAccessibilityService.setAvatarState("idle")
+                    resumeWakeService()
+                }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                runOnUiThread { resumeWakeService() }
+                runOnUiThread {
+                    NovaAccessibilityService.setAvatarState("idle")
+                    resumeWakeService()
+                }
             }
         })
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
