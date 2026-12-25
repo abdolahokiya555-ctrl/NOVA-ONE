@@ -49,6 +49,7 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var videoSearchPanel: VideoSearchPanel
     private lateinit var transcript: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
@@ -453,6 +454,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(5); bottomMargin = dp(4) })
 
+        val videoSearchToggle = Button(this).apply {
+            text = "بحث ذكي عن الفيديوهات  ▾"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener {
+                val show = videoSearchPanel.visibility != View.VISIBLE
+                videoSearchPanel.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "إخفاء بحث الفيديوهات  ▴" else "بحث ذكي عن الفيديوهات  ▾"
+            }
+        }
+        videoSearchPanel = VideoSearchPanel(this).apply { visibility = View.GONE }
+        root.addView(videoSearchToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(4) })
+        root.addView(videoSearchPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
+
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(composerCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
         setContentView(root)
@@ -474,6 +490,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val fromVoice = voiceCommandPending
         voiceCommandPending = false
         addMessage("أنت", message)
+        val videoQuery = VideoSearchPanel.extractQuery(message)
+        if (videoQuery != null) {
+            videoSearchPanel.visibility = View.VISIBLE
+            videoSearchPanel.search(videoQuery)
+            addMessage("NOVA • Video Search", "كنقلب على الفيديوهات المتعلقة بـ: $videoQuery. تقدر تبدل المصدر بين الكل وYouTube وTikTok وInstagram وNetflix وغيرها، والنتائج كتظهر داخل المحادثة.")
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            return
+        }
         val q = message.lowercase(Locale.ROOT)
         val isTimeRequest = q.contains("الوقت") || q.contains("شحال فالساعة") || q.contains("time")
         val isDateRequest = q.contains("التاريخ") || (q.contains("نهار") && q.contains("اليوم")) || q.contains("date")
