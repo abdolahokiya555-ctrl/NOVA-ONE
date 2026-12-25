@@ -11,6 +11,8 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,7 +20,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-/** User-enabled bridge for explicit NOVA commands and its floating 3D avatar. */
+/** User-enabled bridge. Actions are invoked only after the app's confirmation dialog. */
 class NovaAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var floatingRoot: FrameLayout? = null
@@ -33,10 +35,7 @@ class NovaAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        active = this
-    }
+    override fun onServiceConnected() { super.onServiceConnected(); active = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
@@ -66,93 +65,85 @@ class NovaAccessibilityService : AccessibilityService() {
             webViewClient = WebViewClient()
             loadUrl("file:///android_asset/nova_avatar.html")
         }
-        root.addView(web, FrameLayout.LayoutParams(
-            (166 * density).toInt(), (218 * density).toInt(), Gravity.CENTER
-        ))
+        root.addView(web, FrameLayout.LayoutParams((166 * density).toInt(), (218 * density).toInt(), Gravity.CENTER))
         val handle = TextView(this).apply {
-            text = "NOVA  ⋮"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+            text = "NOVA  ⋮"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding((12*density).toInt(), (5*density).toInt(), (12*density).toInt(), (5*density).toInt())
             background = GradientDrawable().apply {
-                cornerRadius = 16 * density
-                setColor(Color.rgb(37, 61, 91))
+                cornerRadius = 16 * density; setColor(Color.rgb(37, 61, 91))
                 setStroke((1.5*density).toInt(), Color.rgb(101, 214, 196))
             }
             elevation = 8 * density
         }
-        root.addView(handle, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        ))
+        root.addView(handle, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         val params = WindowManager.LayoutParams(
             (178 * density).toInt(), (246 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = (8 * density).toInt()
-            y = (150 * density).toInt()
-        }
-        var downX = 0f; var downY = 0f
-        var startX = 0; var startY = 0
-        var dragged = false
-        handle.setOnTouchListener { view, event ->
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (8 * density).toInt(); y = (150 * density).toInt() }
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false
+        handle.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX; downY = event.rawY
-                    startX = params.x; startY = params.y
-                    dragged = false
-                    true
-                }
+                MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; startX = params.x; startY = params.y; dragged = false; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX; val dy = event.rawY - downY
                     if (abs(dx) > 5*density || abs(dy) > 5*density) dragged = true
-                    if (dragged) {
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
-                        runCatching { wm.updateViewLayout(root, params) }
-                    }
+                    if (dragged) { params.x = startX + dx.toInt(); params.y = startY + dy.toInt(); runCatching { wm.updateViewLayout(root, params) } }
                     true
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (!dragged) openAssistant()
-                    true
-                }
+                MotionEvent.ACTION_UP -> { if (!dragged) openAssistant(); true }
                 else -> true
             }
         }
-        runCatching {
-            wm.addView(root, params)
-            windowManager = wm
-            floatingRoot = root
-        }
+        runCatching { wm.addView(root, params); windowManager = wm; floatingRoot = root }
     }
 
     private fun removeBubble() {
         val root = floatingRoot ?: return
-        runCatching {
-            (root.getChildAt(0) as? WebView)?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                destroy()
-            }
-        }
+        runCatching { (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() } }
         runCatching { windowManager?.removeView(root) }
-        floatingRoot = null
-        windowManager = null
+        floatingRoot = null; windowManager = null
     }
 
-    private fun performCommand(command: String): Boolean = when (command) {
-        "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
-        "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
-        "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-        "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        "scroll_up" -> scrollFocused(forward = false)
-        "scroll_down" -> scrollFocused(forward = true)
-        else -> if (command.startsWith("tap:")) tapVisibleText(command.removePrefix("tap:")) else false
+    private fun performCommand(command: String): Boolean = when {
+        command == "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+        command == "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+        command == "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        command == "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        command == "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        command == "power_dialog" -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+        command == "lock_screen" -> if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
+        command == "scroll_up" -> scrollFocused(forward = false)
+        command == "scroll_down" -> scrollFocused(forward = true)
+        command.startsWith("tap:") -> tapVisibleText(command.removePrefix("tap:"))
+        command.startsWith("type:") -> setFocusedText(command.removePrefix("type:"))
+        command.startsWith("launch:") -> launchAppByLabel(command.removePrefix("launch:"))
+        else -> false
+    }
+
+    private fun launchAppByLabel(rawLabel: String): Boolean {
+        val label = rawLabel.trim()
+        if (label.isEmpty()) return false
+        val pm = packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val matches = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
+        val match = matches.firstOrNull {
+            it.loadLabel(pm).toString().equals(label, ignoreCase = true) ||
+                it.activityInfo.packageName.equals(label, ignoreCase = true)
+        } ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(label, ignoreCase = true) }
+        val pkg = match?.activityInfo?.packageName ?: return false
+        val intent = pm.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        return runCatching { startActivity(intent); true }.getOrDefault(false)
+    }
+
+    private fun setFocusedText(value: String): Boolean {
+        if (value.isEmpty()) return false
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!focused.isEditable || !focused.isEnabled) return false
+        val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     private fun scrollFocused(forward: Boolean): Boolean {
