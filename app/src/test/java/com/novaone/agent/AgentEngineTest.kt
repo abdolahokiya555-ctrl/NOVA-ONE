@@ -110,6 +110,26 @@ class AgentEngineTest {
     }
 
     @Test
+    fun godotEditorLaunchRequestsBecomeExecutableActions() {
+        val requests = listOf("دخل للتطبيق غودوت", "افتح غودوت", "شغل Godot", "open godot")
+        requests.forEach { request ->
+            val reply = AgentEngine.reply(request)
+            assertEquals(AgentId.DEVICE, reply.agent)
+            assertEquals("launch:godot", reply.action)
+        }
+    }
+
+    @Test
+    fun horrorGameCreationRequestsProduceGodotBuildTask() {
+        val requests = listOf("قاد لعبة رعب", "صايب ليا لعبة رعب", "أنشئ لعبة ثلاثية الأبعاد")
+        requests.forEach { request ->
+            val reply = AgentEngine.reply(request)
+            assertEquals(AgentId.DEVELOPER, reply.agent)
+            assertEquals("godot:create_horror_game", reply.action)
+        }
+    }
+
+    @Test
     fun deviceActionsRemainExplicitAndAllowlisted() {
         val expected = mapOf(
             "افتح Wi-Fi" to "wifi",
