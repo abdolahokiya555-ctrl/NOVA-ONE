@@ -153,7 +153,7 @@ class LocalLlmRuntime(context: Context) {
         val prompt = "$role\nرسالة المستخدم: $userMessage"
         val answer = StringBuilder()
         activeConversation.sendMessageAsync(prompt).collect { message ->
-            answer.append(message.text)
+            answer.append(message.toString())
         }
         answer.toString().trim().ifBlank { "ما قدرتش نولد جواب لهاد الطلب. جرب صياغة أخرى." }
     }
