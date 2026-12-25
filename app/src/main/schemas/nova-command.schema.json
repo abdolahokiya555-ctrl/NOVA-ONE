@@ -20,7 +20,9 @@
         "GLOBAL_HOME",
         "GLOBAL_RECENTS",
         "GLOBAL_NOTIFICATIONS",
-        "GLOBAL_QUICK_SETTINGS"
+        "GLOBAL_QUICK_SETTINGS",
+        "GLOBAL_LOCK_SCREEN",
+        "GLOBAL_POWER_DIALOG"
       ]
     },
     "params": {
