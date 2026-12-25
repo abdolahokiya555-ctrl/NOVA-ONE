@@ -23,10 +23,12 @@ Gemini API availability, model access, rate limits, and free-tier quotas depend 
 ## Voice and wake-word status
 
 - The current app still has the existing user-initiated speech-recognition button.
-- The requested always-ready **NOVA** wake word is not implemented yet.
-- A safe wake-word implementation must run a local keyword-spotting model on-device, then open a user-visible microphone foreground service. Only speech captured after the wake word should be sent for cloud transcription/response.
-- Android 14+ restricts microphone foreground-service startup from the background. The app must be explicitly started while visible and show a persistent notification while listening.
-- Do not interpret the RECORD_AUDIO permission as proof that continuous wake-word listening is already working.
+- A user-controlled **NOVA** wake-word foreground service is implemented using sherpa-onnx keyword spotting.
+- The English GigaSpeech keyword model is downloaded once (about 19 MB compressed) and performs wake-word detection locally. Microphone samples are not sent to Gemini during standby.
+- After detecting NOVA, the listener pauses and the app attempts Android on-device speech recognition for the spoken command. Only the resulting text is sent to Gemini when cloud AI is configured; raw wake-word or command audio is not sent by the Gemini client.
+- On-device speech recognition and the Arabic (Morocco) language pack must be supported by the phone. If unavailable, automatic voice command capture will not work and the user can use the existing manual microphone control.
+- Android 14+ restricts microphone foreground-service startup from the background. The user must enable listening while NOVA is visible; a persistent notification provides a stop action.
+- While wake-word mode is enabled, the microphone is necessarily active for local keyword detection. When wake-word mode is off, NOVA does not keep the microphone open.
 
 ## Existing local AI
 
