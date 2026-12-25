@@ -11,7 +11,10 @@ class PostconditionVerifierTest {
         fingerprint: String = "screen-a",
         field: String? = null,
         target: AccessibilityTargetSnapshot? = null
-    ) = AccessibilityWindowSnapshot(windowId, packageName, fingerprint, field, target)
+    ) = AccessibilityWindowSnapshot(
+        windowId, packageName, fingerprint, field, target,
+        if (field != null) "id/editable" else null
+    )
 
     @Test
     fun openAppRequiresExactForegroundPackage() {
@@ -37,6 +40,10 @@ class PostconditionVerifierTest {
         ).verified)
         assertFalse(PostconditionVerifier.verifyTypeText(
             before, snapshot(field = "prefix new value suffix"), "new value"
+        ).verified)
+        assertFalse(PostconditionVerifier.verifyTypeText(
+            before, snapshot(field = "new value").copy(focusedEditableIdentity = "id/other"),
+            "new value"
         ).verified)
         assertFalse(PostconditionVerifier.verifyTypeText(
             before, null, "new value"
