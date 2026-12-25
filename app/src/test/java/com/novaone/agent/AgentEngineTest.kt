@@ -43,7 +43,8 @@ class AgentEngineTest {
         requests.forEach { (request, expected) ->
             assertEquals(expected, AgentEngine.reply(request).action)
         }
-        assertTrue(AgentEngine.reply("حول المال إلى شخص").action == null || AgentEngine.reply("حول المال إلى شخص").action !in allowed)
+        val unsupportedAction = AgentEngine.reply("حول المال إلى شخص").action
+        assertTrue(unsupportedAction == null || unsupportedAction !in allowed)
     }
 
     @Test
