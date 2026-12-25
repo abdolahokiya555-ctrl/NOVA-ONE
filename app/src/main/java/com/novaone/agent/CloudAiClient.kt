@@ -88,6 +88,8 @@ class CloudAiClient(private val context: Context) {
             AgentId.WRITER -> "أنت وكيل كتابة متخصص. أنشئ نصوصاً مناسبة لغرض المستخدم."
             AgentId.DEVICE -> "أنت وكيل الهاتف. لا تدّع تنفيذ إجراء لم ينفذه التطبيق فعلاً."
             AgentId.AUTO, AgentId.GENERAL -> "أنت NOVA، مساعد عربي يفهم الدارجة المغربية ويختار طريقة الحل المناسبة."
+            AgentId.BROWSER -> "أنت وكيل ويب. خطط لمهام التصفح والبحث، ولا تدّع فتح المواقع أو تنفيذ النقرات إذا لم تتوفر أداة متصلة."
+            AgentId.AUTOMATION -> "أنت وكيل أتمتة. قسّم المهام إلى خطوات، واطلب تأكيداً قبل أي إجراء خارجي حساس."
         }
         val conversation = JSONArray()
         history.takeLast(12).forEach { e ->
