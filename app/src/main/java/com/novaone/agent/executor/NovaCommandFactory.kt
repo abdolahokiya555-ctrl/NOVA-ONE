@@ -8,7 +8,7 @@ object NovaCommandFactory {
             action == "wifi" -> NovaAction.OPEN_SYSTEM_PAGE to mapOf("intentAction" to android.provider.Settings.ACTION_WIFI_SETTINGS)
             action == "bluetooth" -> NovaAction.OPEN_SYSTEM_PAGE to mapOf("intentAction" to android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
             action == "settings" -> NovaAction.OPEN_SYSTEM_PAGE to mapOf("intentAction" to android.provider.Settings.ACTION_SETTINGS)
-            action == "camera" -> NovaAction.OPEN_SYSTEM_PAGE to mapOf("intentAction" to android.media.action.IMAGE_CAPTURE)
+            action == "camera" -> NovaAction.OPEN_SYSTEM_PAGE to mapOf("intentAction" to "android.media.action.IMAGE_CAPTURE")
             action.startsWith("tap:") -> NovaAction.ACCESSIBILITY_TAP to mapOf("text" to action.removePrefix("tap:").trim())
             action.startsWith("type:") -> NovaAction.ACCESSIBILITY_TYPE to mapOf("text" to action.removePrefix("type:"))
             action == "scroll_up" -> NovaAction.ACCESSIBILITY_SCROLL_BACKWARD to emptyMap()
