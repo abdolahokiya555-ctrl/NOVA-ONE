@@ -629,15 +629,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun performLocalAction(action: String?) {
-        val intent = when (action) {
-            "wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
-            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-            "settings" -> Intent(Settings.ACTION_SETTINGS)
-            "camera" -> Intent("android.media.action.IMAGE_CAPTURE")
+        val details = when (action) {
+            "wifi" -> Triple("فتح إعدادات Wi-Fi", "غادي يفتح إعدادات الشبكة فقط. اختيار الشبكة أو إدخال كلمة السر كيبقى بيدك.", Intent(Settings.ACTION_WIFI_SETTINGS))
+            "bluetooth" -> Triple("فتح إعدادات Bluetooth", "غادي يفتح صفحة Bluetooth. ما غاديش نربط أو نفصل أي جهاز تلقائياً.", Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            "settings" -> Triple("فتح إعدادات الهاتف", "غادي يفتح إعدادات Android العامة بلا تغيير أي خيار.", Intent(Settings.ACTION_SETTINGS))
+            "camera" -> Triple("فتح الكاميرا", "غادي نحاول نفتح تطبيق الكاميرا. التصوير ما كيبدأش تلقائياً.", Intent("android.media.action.IMAGE_CAPTURE"))
             else -> return
         }
-        try { startActivity(intent) }
-        catch (_: Exception) { Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق فالهاتف.", Toast.LENGTH_SHORT).show() }
+        AlertDialog.Builder(this)
+            .setTitle(details.first)
+            .setMessage(details.second + "\n\nواش تسمح لـ NOVA تفتح هاد الصفحة دابا؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تأكيد الفتح") { _, _ ->
+                try {
+                    startActivity(details.third)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق فالهاتف.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
     }
 
     private fun addMessage(sender: String, message: String) {
