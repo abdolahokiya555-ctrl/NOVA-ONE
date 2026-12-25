@@ -105,7 +105,7 @@ class NovaAccessibilityService : AccessibilityService() {
             loadUrl("https://appassets.androidplatform.net/assets/nova_avatar.html")
         }
         avatarWebView = web
-        root.addView(web, FrameLayout.LayoutParams((166 * density).toInt(), (218 * density).toInt(), Gravity.CENTER))
+        root.addView(web, FrameLayout.LayoutParams((166 * density).toInt(), (218 * density).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (28 * density).toInt() })
         val handle = TextView(this).apply {
             text = "NOVA  ⋮"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding((12*density).toInt(), (5*density).toInt(), (12*density).toInt(), (5*density).toInt())
@@ -116,8 +116,25 @@ class NovaAccessibilityService : AccessibilityService() {
             elevation = 8 * density
         }
         root.addView(handle, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        val talkButton = TextView(this).apply {
+            text = "تحدث مع NOVA"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(8, 25, 38))
+            setPadding((14 * density).toInt(), (7 * density).toInt(), (14 * density).toInt(), (7 * density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 18 * density
+                setColor(Color.rgb(114, 229, 210))
+            }
+            elevation = 10 * density
+            setOnClickListener { openAssistant() }
+        }
+        root.addView(talkButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply { bottomMargin = (3 * density).toInt() })
         val params = WindowManager.LayoutParams(
-            (178 * density).toInt(), (246 * density).toInt(),
+            (178 * density).toInt(), (286 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
