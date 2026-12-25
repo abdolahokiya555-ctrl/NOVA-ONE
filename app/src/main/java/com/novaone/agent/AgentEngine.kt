@@ -7,7 +7,9 @@ enum class AgentId(val title: String, val subtitle: String) {
     STUDY("وكيل التعلم", "الشرح والمراجعة"),
     PLANNER("وكيل التخطيط", "المشاريع وتنظيم المهام"),
     WRITER("وكيل الكتابة", "الرسائل والطلبات والنصوص"),
-    GENERAL("المساعد العام", "المحادثة والمساعدة")
+    GENERAL("المساعد العام", "المحادثة والمساعدة"),
+    BROWSER("وكيل الويب", "تصفح المواقع والبحث عبر السيرفر"),
+    AUTOMATION("وكيل المهام", "تنفيذ المهام متعددة الخطوات")
 }
 
 data class AgentReply(
@@ -35,6 +37,8 @@ object AgentEngine {
             AgentId.PLANNER -> plannerReply(q)
             AgentId.WRITER -> writerReply(q)
             AgentId.AUTO, AgentId.GENERAL -> generalReply(q)
+            AgentId.BROWSER -> AgentReply(AgentId.BROWSER, "غادي نرسل مهمة الويب لمحرك التصفح السحابي إذا كان مربوطاً.")
+            AgentId.AUTOMATION -> AgentReply(AgentId.AUTOMATION, "غادي نرسل المهمة متعددة الخطوات لمحرك التنفيذ السحابي إذا كان مربوطاً.")
         }
     }
 
@@ -56,6 +60,8 @@ object AgentEngine {
             "الشاشة الرئيسية", "للشاشة الرئيسية", "الرئيسية", "رجعني", "سير للرئيسية", "مشي للرئيسية", "الاشعارات", "الاعدادات السريعة", "لوحة الاختصارات",
             "الاختصارات السريعة", "quick settings", "quick_settings", "settings",
             "مرر للاعلى", "مرر للاسفل", "سكرول", "ضغط على", "انقر على", "افتح تطبيق", "شغل تطبيق", "كتب في", "اكتب في", "التطبيقات المفتوحة", "قائمة التطبيقات", "قفل الهاتف", "قفل الشاشة", "قائمة الطاقة")) -> AgentId.DEVICE
+        hasAny(q, listOf("تصفح", "المتصفح", "موقع", "مواقع", "website", "browser", "browse", "افتح موقع", "ابحث في الانترنت")) -> AgentId.BROWSER
+        hasAny(q, listOf("نفذ المهمة", "نفذ المهام", "نفذ ليا", "أتمتة", "automation", "خطوات تلقائية", "دير هاد المهمة")) -> AgentId.AUTOMATION
         hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
             "godot", "خطا برمجي", "تصحيح الكود", "compile", "build.gradle")) -> AgentId.DEVELOPER
         hasAny(q, listOf("شرح", "فسر", "درس", "تعلم", "رياضيات", "احسب",
