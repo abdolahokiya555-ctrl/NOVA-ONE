@@ -81,7 +81,7 @@ class CloudAiClient(private val context: Context) {
                     append(parts.optJSONObject(i)?.optString("text").orEmpty())
                 }
             }.trim()
-            result.ifBlank { throw IllegalStateException("Gemini رجع جواباً فارغاً.") }
+            return result.ifBlank { throw IllegalStateException("Gemini رجع جواباً فارغاً.") }
         } finally {
             connection.disconnect()
         }
