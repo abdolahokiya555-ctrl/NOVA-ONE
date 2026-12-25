@@ -480,7 +480,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val reply = when {
             isTimeRequest -> AgentReply(AgentId.GENERAL, "الوقت دابا هو " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
             isDateRequest -> AgentReply(AgentId.GENERAL, "تاريخ اليوم هو " + SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date()))
-            else -> AgentEngine.reply(message, selectedAgent)
+            else -> AgentEngine.reply(message, if (fromVoice) AgentId.AUTO else selectedAgent)
         }
 
         NovaAccessibilityService.setAvatarState("thinking")
