@@ -7,19 +7,48 @@ import com.novaone.agent.device.accessibility.AccessibilityCommand
 import com.novaone.agent.device.accessibility.AccessibilityController
 import com.novaone.agent.device.accessibility.AccessibilityVerification
 import com.novaone.agent.device.accessibility.GlobalAccessibilityAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class DefaultActionExecutor(context: Context, private val accessibility: AccessibilityController) : ActionExecutor {
+class DefaultActionExecutor(
+    context: Context,
+    private val accessibility: AccessibilityController,
+    private val telemetry: ExecutionTelemetrySink = FileExecutionTelemetrySink(context.applicationContext)
+) : ActionExecutor {
     companion object { private val executionMutex = Mutex() }
 
     private val appContext = context.applicationContext
     private val packageManager: PackageManager = appContext.packageManager
 
     override suspend fun execute(command: NovaCommand): ActionResult =
-        executionMutex.withLock { executeLocked(command) }
+        executionMutex.withLock {
+            val startedAt = System.currentTimeMillis()
+            val result = executeLocked(command)
+            val completedAt = System.currentTimeMillis()
+            val source = if (command.action == NovaAction.OPEN_APP || command.action == NovaAction.OPEN_SYSTEM_PAGE)
+                "ANDROID_INTENT" else "ACCESSIBILITY"
+            try {
+                telemetry.record(
+                    ExecutionTelemetryEvent(
+                        command.commandId,
+                        command.action,
+                        source,
+                        result.status,
+                        result.code,
+                        startedAt,
+                        completedAt
+                    )
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ExecutionTelemetryFailureLogger.log(error)
+            }
+            result
+        }
 
     private suspend fun executeLocked(command: NovaCommand): ActionResult {
         if (command.requiresConfirmation) {
@@ -42,6 +71,8 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
                 NovaAction.GLOBAL_LOCK_SCREEN -> globalAction(command, GlobalAccessibilityAction.LOCK_SCREEN)
                 NovaAction.GLOBAL_POWER_DIALOG -> globalAction(command, GlobalAccessibilityAction.POWER_DIALOG)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: SecurityException) {
             result(command, ActionStatus.PERMISSION_REQUIRED, "PERMISSION_DENIED",
                 error.message ?: "Android denied the requested operation.", true)
