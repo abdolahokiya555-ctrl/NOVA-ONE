@@ -51,7 +51,9 @@ object AgentEngine {
     private fun detectAgent(q: String): AgentId = when {
         hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth",
             "اعدادات الهاتف", "اعدادات", "الكاميرا", "camera", "افتح الكاميرا",
-            "افتح الواي فاي", "افتح البلوتوث")) -> AgentId.DEVICE
+            "افتح الواي فاي", "افتح البلوتوث", "رجع", "للخلف", "back", "home",
+            "الشاشة الرئيسية", "الاشعارات", "الاشعارات", "الاعدادات السريعة",
+            "مرر للاعلى", "مرر للاسفل", "سكرول", "ضغط على", "انقر على")) -> AgentId.DEVICE
         hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
             "godot", "خطا برمجي", "تصحيح الكود", "compile", "build.gradle")) -> AgentId.DEVELOPER
         hasAny(q, listOf("شرح", "فسر", "درس", "تعلم", "رياضيات", "احسب",
@@ -64,19 +66,38 @@ object AgentEngine {
     }
 
     private fun deviceReply(q: String): AgentReply {
+        val tapTarget = when {
+            q.contains("ضغط على ") -> q.substringAfter("ضغط على ").trim()
+            q.contains("انقر على ") -> q.substringAfter("انقر على ").trim()
+            else -> ""
+        }
         val action = when {
+            tapTarget.isNotBlank() -> "tap:$tapTarget"
             hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "wifi"
             hasAny(q, listOf("بلوتوث", "bluetooth")) -> "bluetooth"
             hasAny(q, listOf("الكاميرا", "camera")) -> "camera"
             hasAny(q, listOf("اعدادات", "settings")) -> "settings"
+            hasAny(q, listOf("رجع", "للخلف", "back")) -> "back"
+            hasAny(q, listOf("الشاشة الرئيسية", "اذهب للرئيسية", "home")) -> "home"
+            hasAny(q, listOf("الاشعارات", "افتح الاشعارات")) -> "notifications"
+            hasAny(q, listOf("الاعدادات السريعة", "لوحة الاختصارات")) -> "quick_settings"
+            hasAny(q, listOf("مرر للاعلى", "سكرول للاعلى", "scroll up")) -> "scroll_up"
+            hasAny(q, listOf("مرر للاسفل", "سكرول للاسفل", "scroll down")) -> "scroll_down"
             else -> null
         }
-        val response = when (action) {
-            "wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
-            "bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
-            "camera" -> "غادي نفتح تطبيق الكاميرا."
-            "settings" -> "غادي نفتح إعدادات الهاتف."
-            else -> "أنا وكيل الهاتف. الأوامر المتاحة دابا: فتح إعدادات Wi-Fi وBluetooth، الإعدادات العامة، والكاميرا. ما كنبدل حتى إعداد حساس بلا موافقتك."
+        val response = when {
+            action?.startsWith("tap:") == true -> "غادي نحاول نضغط على العنصر اللي سميتي. خاص تفعيل إمكانية الوصول والتأكيد قبل التنفيذ."
+            action == "wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
+            action == "bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
+            action == "camera" -> "غادي نفتح تطبيق الكاميرا بلا تصوير تلقائي."
+            action == "settings" -> "غادي نفتح إعدادات الهاتف."
+            action == "back" -> "غادي نرجع للشاشة السابقة."
+            action == "home" -> "غادي نرجع للشاشة الرئيسية."
+            action == "notifications" -> "غادي نفتح الإشعارات."
+            action == "quick_settings" -> "غادي نفتح الإعدادات السريعة."
+            action == "scroll_up" -> "غادي نمرر الشاشة للأعلى."
+            action == "scroll_down" -> "غادي نمرر الشاشة للأسفل."
+            else -> "أنا وكيل الهاتف. نقدر نفتح الإعدادات والكاميرا، وننفذ الرجوع والرئيسية والإشعارات والتمرير والضغط على عنصر ظاهر بعد تفعيل إمكانية الوصول. الأوامر الحساسة كتبقى بتأكيدك."
         }
         return AgentReply(AgentId.DEVICE, response, action)
     }
