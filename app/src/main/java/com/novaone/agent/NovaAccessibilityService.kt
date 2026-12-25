@@ -35,6 +35,7 @@ class NovaAccessibilityService : AccessibilityService() {
     private var commandDialog: AlertDialog? = null
     private var savedInputNode: AccessibilityNodeInfo? = null
     private var avatarWebView: WebView? = null
+    private var pendingAvatarState: String = "idle"
 
     companion object {
         @Volatile private var active: NovaAccessibilityService? = null
@@ -86,6 +87,11 @@ class NovaAccessibilityService : AccessibilityService() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?) =
                     request?.url?.let { assetLoader.shouldInterceptRequest(it) }
                         ?: super.shouldInterceptRequest(view, request)
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    updateAvatarState(pendingAvatarState)
+                }
 
                 override fun onReceivedError(
                     view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?
@@ -165,9 +171,9 @@ class NovaAccessibilityService : AccessibilityService() {
         }
     }
     private fun updateAvatarState(state: String) {
-        val safeState = state.filter { it.isLetter() }.take(16)
+        pendingAvatarState = state.filter { it.isLetter() }.take(16).ifBlank { "idle" }
         floatingRoot?.post {
-            avatarWebView?.evaluateJavascript("window.setNovaState && window.setNovaState(\'$safeState\')", null)
+            avatarWebView?.evaluateJavascript("window.setNovaState && window.setNovaState('$pendingAvatarState')", null)
         }
     }
 
