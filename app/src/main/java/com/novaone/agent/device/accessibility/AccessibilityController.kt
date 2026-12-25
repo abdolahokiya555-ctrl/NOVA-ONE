@@ -4,10 +4,6 @@ import android.content.Context
 import android.provider.Settings
 import android.text.TextUtils
 import com.novaone.agent.NovaAccessibilityService
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
