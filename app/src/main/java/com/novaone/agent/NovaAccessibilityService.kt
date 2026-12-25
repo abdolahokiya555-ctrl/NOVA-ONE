@@ -1,6 +1,11 @@
 package com.novaone.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.app.AlertDialog
+import android.os.Handler
+import android.os.Looper
+import android.widget.EditText
+import android.widget.Toast
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Color
@@ -27,6 +32,8 @@ import kotlin.math.abs
 class NovaAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var floatingRoot: FrameLayout? = null
+    private var commandDialog: AlertDialog? = null
+    private var savedInputNode: AccessibilityNodeInfo? = null
 
     companion object {
         @Volatile private var active: NovaAccessibilityService? = null
@@ -116,7 +123,7 @@ class NovaAccessibilityService : AccessibilityService() {
                     if (dragged) { params.x = startX + dx.toInt(); params.y = startY + dy.toInt(); runCatching { wm.updateViewLayout(root, params) } }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (!dragged) openAssistant(); true }
+                MotionEvent.ACTION_UP -> { if (!dragged) toggleCommandDialog(); true }
                 else -> true
             }
         }
