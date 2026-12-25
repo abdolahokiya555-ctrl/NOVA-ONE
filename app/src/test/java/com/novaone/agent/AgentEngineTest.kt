@@ -93,7 +93,8 @@ class AgentEngineTest {
         )
         expected.forEach { (request, action) ->
             val actual = AgentEngine.reply(request).action
-            assertEquals("request=$request actual=$actual", action, actual)
+            println("NOVA_ROUTE_DIAGNOSTIC request=[$request] expected=[$action] actual=[$actual]")
+            assertEquals("request=$request expected=$action actual=$actual", action, actual)
         }
     }
 }
