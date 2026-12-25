@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nova-one-standalone-overlay-build
+  group: nova-one-standalone-avatar-build
   cancel-in-progress: false
 
 jobs:
@@ -23,6 +23,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Download NOVA 3D avatar assets
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 "https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb" -o app/src/main/assets/nova_avatar.glb
+          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer.min.js" -o app/src/main/assets/model-viewer.min.js
+          test -s app/src/main/assets/nova_avatar.glb
+          test -s app/src/main/assets/model-viewer.min.js
+          file app/src/main/assets/nova_avatar.glb
+          du -h app/src/main/assets/nova_avatar.glb
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -34,6 +43,6 @@ jobs:
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: NOVA-ONE-standalone-v1.3.0
+          name: NOVA-ONE-standalone-3D-avatar
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
