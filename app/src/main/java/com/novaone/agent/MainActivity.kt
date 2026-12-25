@@ -114,7 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = Typeface.DEFAULT_BOLD
         })
         statusCard.addView(TextView(this).apply {
-            text = "الوكلاء والمهارات المحلية متاحة  |  الذكاء الاصطناعي يعمل محلياً"
+            text = "النموذج كيتشغل محلياً بعد التحميل • بلا API سحابية"
             textSize = 11f
             setTextColor(muted)
         })
