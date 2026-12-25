@@ -44,13 +44,11 @@ class NovaAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var floatingRoot: FrameLayout? = null
     private var commandDialog: AlertDialog? = null
-    private var savedInputNode: AccessibilityNodeInfo? = null
     private var avatarWebView: WebView? = null
     private var pendingAvatarState: String = "idle"
 
     companion object {
         @Volatile private var active: NovaAccessibilityService? = null
-        fun execute(command: String): Boolean = active?.performCommand(command) ?: false
         suspend fun executeVerified(command: AccessibilityCommand): AccessibilityOperationResult? =
             active?.executeVerifiedCommand(command)
         suspend fun awaitForegroundPackage(packageName: String, timeoutMs: Long): AccessibilityOperationResult? =
@@ -73,6 +71,14 @@ class NovaAccessibilityService : AccessibilityService() {
             putExtra("nova_start_voice", true)
         }
         runLogged("launch assistant activity", false) { startActivity(launch); true }
+    }
+
+    private fun openAssistantWithCommand(command: String) {
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra("nova_initial_command", command)
+        }
+        runLogged("route floating command to MainActivity", false) { startActivity(launch); true }
     }
 
     private fun toggleBubble() {
@@ -174,10 +180,17 @@ class NovaAccessibilityService : AccessibilityService() {
 
     private fun toggleCommandDialog() {
         if (commandDialog?.isShowing == true) { commandDialog?.dismiss(); commandDialog = null; return }
-        savedInputNode?.recycle()
-        savedInputNode = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { AccessibilityNodeInfo.obtain(it) }
-        val field = EditText(this).apply { hint = "مثال: افتح تطبيق YouTube أو مرر للأسفل"; setSingleLine(true); setTextColor(Color.BLACK) }
-        val dialog = AlertDialog.Builder(this).setTitle("NOVA-ONE • أمر للهاتف").setView(field).setNegativeButton("إغلاق", null).setPositiveButton("تحليل", null).create()
+        val field = EditText(this).apply {
+            hint = "مثال: افتح تطبيق YouTube أو مرر للأسفل"
+            setSingleLine(true)
+            setTextColor(Color.BLACK)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("NOVA-ONE • أمر للهاتف")
+            .setView(field)
+            .setNegativeButton("إغلاق", null)
+            .setPositiveButton("إرسال إلى NOVA", null)
+            .create()
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         dialog.setOnDismissListener { if (commandDialog === dialog) commandDialog = null }
         dialog.show()
@@ -185,24 +198,11 @@ class NovaAccessibilityService : AccessibilityService() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val text = field.text.toString().trim()
             if (text.isEmpty()) return@setOnClickListener
-            val reply = AgentEngine.reply(text)
-            val action = reply.action
-            if (action == null) { Toast.makeText(this, reply.text, Toast.LENGTH_LONG).show(); return@setOnClickListener }
             dialog.dismiss()
-            val confirm = AlertDialog.Builder(this).setTitle("تأكيد أمر NOVA").setMessage(reply.text + "\n\nواش تسمح بتنفيذ الأمر؟").setNegativeButton("إلغاء", null).setPositiveButton("تأكيد", null).create()
-            confirm.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-            confirm.show()
-            confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                confirm.dismiss()
-                Handler(Looper.getMainLooper()).postDelayed({
-                    val ok = performCommand(action)
-                    Toast.makeText(this, if (ok) "تنفذ الأمر." else "تعذر التنفيذ. تأكد من فتح التطبيق الهدف وتفعيل الصلاحية.", Toast.LENGTH_LONG).show()
-                    savedInputNode?.recycle()
-                    savedInputNode = null
-                }, 250)
-            }
+            openAssistantWithCommand(text)
         }
     }
+
     private suspend fun executeVerifiedCommand(command: AccessibilityCommand): AccessibilityOperationResult =
         withContext(Dispatchers.Main.immediate) {
             val startedAt = System.currentTimeMillis()
@@ -456,79 +456,6 @@ class NovaAccessibilityService : AccessibilityService() {
         floatingRoot = null; windowManager = null; avatarWebView = null
     }
 
-    private fun performCommand(command: String): Boolean = when {
-        command == "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
-        command == "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
-        command == "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
-        command == "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-        command == "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        command == "power_dialog" -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
-        command == "wifi" -> openSystemPage(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
-        command == "bluetooth" -> openSystemPage(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-        command == "settings" -> openSystemPage(Intent(android.provider.Settings.ACTION_SETTINGS))
-        command == "camera" -> openSystemPage(Intent("android.media.action.IMAGE_CAPTURE"))
-        command == "lock_screen" -> if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
-        command == "scroll_up" -> scrollFocused(forward = false)
-        command == "scroll_down" -> scrollFocused(forward = true)
-        command.startsWith("tap:") -> tapVisibleText(command.removePrefix("tap:"))
-        command.startsWith("type:") -> setFocusedText(command.removePrefix("type:"))
-        command.startsWith("launch:") -> launchAppByLabel(command.removePrefix("launch:"))
-        else -> false
-    }
-
-    private fun openSystemPage(intent: Intent): Boolean =
-        runLogged("open system settings page", false) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
-            true
-        }
-
-    private fun launchAppByLabel(rawLabel: String): Boolean {
-        val label = rawLabel.trim()
-        if (label.isEmpty()) return false
-        val aliases = mapOf(
-            "يوتيوب" to listOf("youtube", "com.google.android.youtube"),
-            "youtube" to listOf("youtube", "com.google.android.youtube"),
-            "واتساب" to listOf("whatsapp", "com.whatsapp"),
-            "whatsapp" to listOf("whatsapp", "com.whatsapp"),
-            "تيليجرام" to listOf("telegram", "org.telegram.messenger"),
-            "telegram" to listOf("telegram", "org.telegram.messenger"),
-            "كروم" to listOf("chrome", "com.android.chrome"),
-            "chrome" to listOf("chrome", "com.android.chrome"),
-            "فيسبوك" to listOf("facebook", "com.facebook.katana"),
-            "انستغرام" to listOf("instagram", "com.instagram.android")
-        )
-        val searchTerms = aliases[label.lowercase()] ?: listOf(label)
-        val pm = packageManager
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches = runLogged("query launcher applications", emptyList<android.content.pm.ResolveInfo>()) {
-            pm.queryIntentActivities(launcher, 0)
-        }
-        val match = searchTerms.firstNotNullOfOrNull { term -> matches.firstOrNull {
-            it.loadLabel(pm).toString().equals(term, ignoreCase = true) ||
-                it.activityInfo.packageName.equals(term, ignoreCase = true) ||
-                it.activityInfo.packageName.contains(term, ignoreCase = true)
-        } ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(term, ignoreCase = true) } }
-        val pkg = match?.activityInfo?.packageName ?: return false
-        val intent = pm.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
-        return runLogged("launch target application", false) { startActivity(intent); true }
-    }
-
-    private fun setFocusedText(value: String): Boolean {
-        if (value.isEmpty()) return false
-        val focused = savedInputNode ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!focused.isEditable || !focused.isEnabled) return false
-        val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-    }
-
-    private fun scrollFocused(forward: Boolean): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val target = findScrollable(root) ?: root
-        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        return target.performAction(action)
-    }
-
     private fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         if (node.isScrollable) return node
         for (index in 0 until node.childCount) {
@@ -565,8 +492,6 @@ class NovaAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         commandDialog?.dismiss()
         commandDialog = null
-        savedInputNode?.recycle()
-        savedInputNode = null
         removeBubble()
         if (active === this) active = null
         super.onDestroy()
