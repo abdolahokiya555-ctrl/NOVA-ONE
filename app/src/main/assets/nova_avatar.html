@@ -6,7 +6,10 @@
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
 #stage-glow{position:absolute;left:10%;right:10%;top:27%;bottom:5%;border-radius:50%;background:radial-gradient(ellipse,rgba(98,221,207,.22) 0%,rgba(72,116,183,.10) 48%,transparent 75%);filter:blur(9px);pointer-events:none;z-index:0;animation:stage-breathe 4.8s ease-in-out infinite}
-model-viewer{position:relative;width:100%;height:100%;background:transparent;--poster-color:transparent;outline:none;filter:drop-shadow(0 9px 14px rgba(0,0,0,.26));z-index:1}
+model-viewer{position:relative;width:100%;height:100%;background:transparent;--poster-color:transparent;outline:none;filter:drop-shadow(0 9px 14px rgba(0,0,0,.26));z-index:1;transition:transform .45s ease,filter .45s ease}
+body[data-state="listening"] model-viewer{transform:translateY(-3px) scale(1.025);filter:drop-shadow(0 0 16px rgba(114,229,210,.32))}
+body[data-state="thinking"] model-viewer{transform:translateY(1px) scale(.99);filter:drop-shadow(0 0 14px rgba(145,160,255,.28))}
+body[data-state="speaking"] model-viewer{transform:translateY(-2px) scale(1.015);filter:drop-shadow(0 0 16px rgba(255,207,125,.28))}
 #avatar-status{position:absolute;inset:45% 4px auto;text-align:center;color:#e8f4ff;font:12px sans-serif;text-shadow:0 1px 5px #000;pointer-events:none;z-index:3}
 #aura{position:absolute;left:15%;right:15%;top:14%;bottom:8%;border:1px solid rgba(141,232,212,.32);border-radius:48%;pointer-events:none;transition:all .4s ease;z-index:0;box-shadow:inset 0 0 22px rgba(141,232,212,.06),0 0 18px rgba(95,160,204,.10)}
 #aura:before{content:"";position:absolute;inset:7%;border:1px solid rgba(255,255,255,.10);border-radius:50%;transform:rotate(-18deg) scaleX(.86)}
@@ -22,7 +25,7 @@ body[data-state="speaking"] #aura{border-color:rgba(255,213,151,.95);box-shadow:
 <div id="stage-glow"></div>
 <div id="aura"></div>
 <div id="avatar-status">جاري تحميل الشخصية ثلاثية الأبعاد...</div>
-<model-viewer id="nova" src="./nova_avatar.glb" camera-orbit="0deg 72deg 2.45m" field-of-view="27deg" camera-target="0m 0.96m 0m" interaction-prompt="none" shadow-intensity="0.55" exposure="1" autoplay animation-loop auto-rotate auto-rotate-delay="2200" rotation-per-second="5deg" touch-action="pan-y"></model-viewer>
+<model-viewer id="nova" src="./nova_avatar.glb" camera-orbit="0deg 72deg 2.45m" field-of-view="27deg" camera-target="0m 0.96m 0m" interaction-prompt="none" shadow-intensity="0.55" exposure="1" touch-action="pan-y"></model-viewer>
 <script>
 const avatar=document.getElementById('nova');
 const status=document.getElementById('avatar-status');
@@ -33,13 +36,11 @@ window.setNovaState=function(state){
  document.body.dataset.state=state||"idle";
  try{
   const names=avatar.availableAnimations||[];
-  const idle=names.find(n=>/idle|stand|breath/i.test(n))||names[0];
-  let target=idle;
-  if(state==='listening')target=names.find(n=>/listen|idle|stand|breath/i.test(n))||idle;
-  else if(state==='thinking')target=names.find(n=>/think|look|idle|stand/i.test(n))||idle;
-  else if(state==='speaking')target=names.find(n=>/talk|speak|gesture/i.test(n))||idle;
-  if(target){avatar.animationName=target;avatar.play();}
- }catch(e){}
+  const patterns={idle:/idle|stand|breath|rest/i,listening:/listen|attention|idle|stand|breath/i,thinking:/think|look|ponder/i,speaking:/talk|speak|gesture/i};
+  const target=names.find(n=>patterns[state||"idle"] && patterns[state||"idle"].test(n));
+  if(target){avatar.pause();avatar.animationName=target;avatar.currentTime=0;avatar.play();}
+  else{avatar.pause();avatar.animationName=null;}
+ }catch(e){try{avatar.pause();}catch(ignore){}}
 };
 </script>
 </body></html>
