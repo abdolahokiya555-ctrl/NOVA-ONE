@@ -4,6 +4,10 @@ import android.content.Context
 import android.provider.Settings
 import android.text.TextUtils
 import com.novaone.agent.NovaAccessibilityService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -29,6 +33,24 @@ class AccessibilityController(private val context: Context) : AccessibilityGatew
                 ?: failure(AccessibilityVerification.FAILED, "ACCESSIBILITY_SERVICE_UNAVAILABLE",
                     "AccessibilityService is enabled in Settings but is not currently connected.", true)
         }
+
+    override suspend fun awaitForegroundPackage(
+        packageName: String,
+        timeoutMs: Long
+    ): AccessibilityOperationResult = commandMutex.withLock {
+        if (packageName.isBlank()) {
+            return@withLock failure(AccessibilityVerification.FAILED,
+                "EXPECTED_PACKAGE_MISSING", "Expected package name is blank.", false)
+        }
+        if (!isServiceEnabled()) {
+            return@withLock failure(AccessibilityVerification.PERMISSION_REQUIRED,
+                "ACCESSIBILITY_NOT_ENABLED",
+                "The app launch was requested, but foreground verification requires NOVA AccessibilityService.", true)
+        }
+        NovaAccessibilityService.awaitForegroundPackage(packageName, timeoutMs)
+            ?: failure(AccessibilityVerification.FAILED, "ACCESSIBILITY_SERVICE_UNAVAILABLE",
+                "AccessibilityService is enabled in Settings but is not currently connected.", true)
+    }
 
     private fun failure(status: AccessibilityVerification, code: String, message: String, recoverable: Boolean) =
         AccessibilityOperationResult(status, code, message, recoverable, System.currentTimeMillis())
