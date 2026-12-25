@@ -25,6 +25,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -54,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var wakeStatus: TextView
     private var wakeRecognizer: SpeechRecognizer? = null
     private val wakePrefs by lazy { getSharedPreferences("nova_voice_settings", Context.MODE_PRIVATE) }
+    private val cloudPrefs by lazy { getSharedPreferences("nova_cloud_settings", Context.MODE_PRIVATE) }
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
@@ -348,7 +350,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             val answer = when {
                 canUseCloud -> runCatching {
-                    withContext(Dispatchers.IO) { cloudAi.reply(message, reply.agent) }
+                    val contextHistory = if (cloudPrefs.getBoolean("share_context", false)) {
+                        val saved = ConversationMemory.load(this@MainActivity).takeLast(8)
+                        if (saved.lastOrNull()?.speaker == "أنت" && saved.lastOrNull()?.message == message) {
+                            saved
+                        } else {
+                            (saved + ChatEntry("أنت", message, System.currentTimeMillis())).takeLast(8)
+                        }
+                    } else emptyList()
+                    withContext(Dispatchers.IO) { cloudAi.reply(message, reply.agent, contextHistory) }
                 }.getOrElse { "تعذر الاتصال بالذكاء السحابي: ${it.message ?: "خطأ غير معروف"}" }
                 useModel -> runCatching { localAi.reply(message, reply.agent) }
                     .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
@@ -369,14 +379,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(white)
             setHintTextColor(muted)
         }
+        val shareContext = CheckBox(this).apply {
+            text = "السماح بإرسال آخر 8 رسائل من المحادثة إلى Gemini لتحسين تذكّر السياق"
+            isChecked = cloudPrefs.getBoolean("share_context", false)
+            setTextColor(white)
+            textSize = 12f
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(TextView(this@MainActivity).apply {
-                text = "المفتاح كيتخزن مشفّراً باستعمال Android Keystore. ما تحطوش فـ GitHub ولا تشاركو مع أي شخص. استعمال Gemini API عندو حصص وحدود وقد يتطلب إعداد حساب Google."
+                text = "المفتاح كيتخزن مشفّراً باستعمال Android Keystore. ما تحطوش فـ GitHub ولا تشاركو مع أي شخص. استعمال Gemini API عندو حصص وحدود وقد يتطلب إعداد حساب Google. افتراضياً كنرسلو غير رسالتك الحالية. فعّل الخيار أسفله فقط إذا بغيتي إرسال جزء من سجل المحادثة للسحابة."
                 textSize = 12f
                 setTextColor(muted)
             })
+            addView(shareContext)
             addView(field)
         }
         AlertDialog.Builder(this)
@@ -392,6 +409,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("حفظ") { _, _ ->
                 try {
                     cloudAi.saveApiKey(field.text.toString())
+                    cloudPrefs.edit().putBoolean("share_context", shareContext.isChecked).apply()
                     status.text = "الذكاء السحابي مربوط. الطلبات تُرسل عند إرسال رسالة فقط."
                     button.text = "إعداد مفتاح الذكاء السحابي"
                     activityScope.launch {
