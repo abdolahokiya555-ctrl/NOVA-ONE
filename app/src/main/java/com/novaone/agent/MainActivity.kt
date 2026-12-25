@@ -166,7 +166,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ).apply { setMargins(0, 5, 0, 9) }
         transcript.addView(bubble, params)
         if (!restoringHistory) {
-            lifecycleScope.launch {
+            activityScope.launch {
                 ConversationMemory.append(this@MainActivity, sender, message)
             }
         }
