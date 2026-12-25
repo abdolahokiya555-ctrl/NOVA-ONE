@@ -16,6 +16,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,6 +29,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
+    private var restoringHistory = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +87,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(composer)
         setContentView(root)
 
-        addMessage("NOVA", "مرحبا! تقدر تكتب ليا أو تضغط على الميكروفون وتهضر. نقدر حالياً نجاوب على أسئلة بسيطة ونفتح بعض إعدادات الهاتف بأمرك.")
+        lifecycleScope.launch {
+            val saved = ConversationMemory.load(this@MainActivity)
+            if (saved.isEmpty()) {
+                addMessage("NOVA", "مرحبا! تقدر تكتب ليا أو تضغط على الميكروفون وتهضر. نقدر حالياً نجاوب على أسئلة بسيطة ونفتح بعض إعدادات الهاتف بأمرك.")
+            } else {
+                restoringHistory = true
+                saved.forEach { entry -> addMessage(entry.speaker, entry.message) }
+                restoringHistory = false
+            }
+        }
     }
 
     private fun sendMessage() {
@@ -149,6 +161,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, 5, 0, 9) }
         transcript.addView(bubble, params)
+        if (!restoringHistory) {
+            lifecycleScope.launch {
+                ConversationMemory.append(this@MainActivity, sender, message)
+            }
+        }
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
