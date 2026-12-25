@@ -84,7 +84,8 @@ object PostconditionVerifier {
                 "No readable post-click window was available.")
         }
         val windowChanged = before.windowId != after.windowId ||
-            !before.packageName.equals(after.packageName, ignoreCase = true)
+            !before.packageName.equals(after.packageName, ignoreCase = true) ||
+            before.windowFingerprint != after.windowFingerprint
         val targetChanged = targetStateChanged(before.target, after.target)
         val verified = windowChanged || targetChanged
         return if (verified) {
@@ -105,13 +106,11 @@ object PostconditionVerifier {
         after: AccessibilityTargetSnapshot?
     ): Boolean {
         if (before == null || after == null) return before != after
-        return before.viewId != after.viewId ||
-            before.text != after.text ||
+        return before.text != after.text ||
             before.contentDescription != after.contentDescription ||
             before.isChecked != after.isChecked ||
             before.isSelected != after.isSelected ||
             before.isEnabled != after.isEnabled ||
-            before.isVisibleToUser != after.isVisibleToUser ||
-            before.bounds != after.bounds
+            before.isVisibleToUser != after.isVisibleToUser
     }
 }
