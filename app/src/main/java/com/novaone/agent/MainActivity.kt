@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -1055,6 +1056,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun performLocalAction(action: String?, voiceInitiated: Boolean = false) {
         if (action == null) return
+        if (action == "godot:create_horror_game") {
+            buildGodotHorrorGame()
+            return
+        }
+        if (action == "launch:godot") {
+            launchGodotEditor()
+            return
+        }
         val isAccessibilityAction = action in setOf(
             "back", "home", "recents", "notifications", "quick_settings",
             "power_dialog", "lock_screen", "scroll_up", "scroll_down"
@@ -1113,6 +1122,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setPositiveButton("تأكيد") { _, _ -> executeNow() }
                 .show()
         }
+    }
+
+    private fun buildGodotHorrorGame() {
+        Toast.makeText(this, "NOVA كيبني مشروع Godot 4...", Toast.LENGTH_SHORT).show()
+        activityScope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    GodotProjectBuilder.createHorrorGame(this@MainActivity)
+                }
+                addMessage(
+                    "NOVA • Godot Builder",
+                    "توجد مشروع لعبة رعب 3D قابل للتعديل والتشغيل. حفظتو فـ Downloads/NOVA-ONE/NOVA_Haunted_House_Godot_Project.zip. فيه حركة FPS، مصباح، مفاتيح، باب خروج وظل كيتبع اللاعب. حل ZIP وفك الضغط، ثم استورد المجلد اللي فيه project.godot من Godot 4."
+                )
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = ClipData.newUri(contentResolver, "NOVA Godot project", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(share, "فتح أو مشاركة مشروع Godot"))
+            } catch (error: Exception) {
+                val message = "تعذر إنشاء مشروع Godot: ${error.message ?: "خطأ غير معروف"}"
+                addMessage("NOVA • Godot Builder", message)
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun launchGodotEditor() {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val godotApp = packageManager.queryIntentActivities(launcher, 0)
+            .firstOrNull { info ->
+                info.loadLabel(packageManager).toString().contains("godot", ignoreCase = true)
+            }
+        val launchIntent = godotApp?.let {
+            packageManager.getLaunchIntentForPackage(it.activityInfo.packageName)
+        }
+        if (launchIntent == null) {
+            Toast.makeText(this, "ما لقيتش Godot Editor مثبت. ثبت Godot 4 Editor ثم عاود الأمر.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { startActivity(launchIntent) }
+            .onFailure {
+                Toast.makeText(this, "تعذر فتح Godot Editor على هاد الجهاز.", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun addMessage(sender: String, message: String) {
