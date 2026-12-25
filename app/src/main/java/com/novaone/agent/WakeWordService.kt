@@ -140,25 +140,33 @@ class WakeWordService : Service() {
                     ensureModelFiles()
                     if (!running.get()) return@Thread
                     val dir = File(filesDir, MODEL_DIR)
-                    val config = KeywordSpotterConfig(
-                        featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                        modelConfig = OnlineModelConfig(
-                            transducer = OnlineTransducerModelConfig(
-                                encoder = File(dir, "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx").absolutePath,
-                                decoder = File(dir, "decoder-epoch-12-avg-2-chunk-16-left-64.onnx").absolutePath,
-                                joiner = File(dir, "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx").absolutePath
-                            ),
-                            tokens = File(dir, "tokens.txt").absolutePath,
-                            numThreads = 1,
-                            provider = "cpu",
-                            modelType = "zipformer2",
-                            modelingUnit = "bpe",
-                            bpeVocab = File(dir, "bpe.model").absolutePath
-                        ),
-                        keywordsFile = "",
-                        keywordsThreshold = 0.25f
-                    )
-                    spotter = KeywordSpotter(config = config)
+                    val featureConfig = FeatureConfig.builder()
+                        .setSampleRate(SAMPLE_RATE)
+                        .setFeatureDim(80)
+                        .build()
+                    val transducer = OnlineTransducerModelConfig.builder()
+                        .setEncoder(File(dir, "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx").absolutePath)
+                        .setDecoder(File(dir, "decoder-epoch-12-avg-2-chunk-16-left-64.onnx").absolutePath)
+                        .setJoiner(File(dir, "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx").absolutePath)
+                        .build()
+                    val modelConfig = OnlineModelConfig.builder()
+                        .setTransducer(transducer)
+                        .setTokens(File(dir, "tokens.txt").absolutePath)
+                        .setNumThreads(1)
+                        .setProvider("cpu")
+                        .setModelType("zipformer2")
+                        .build()
+                    val keywordsFile = File(dir, "keywords.txt")
+                    if (!keywordsFile.exists()) {
+                        keywordsFile.writeText("NOVA 1.0\\n")
+                    }
+                    val config = KeywordSpotterConfig.builder()
+                        .setFeatureConfig(featureConfig)
+                        .setOnlineModelConfig(modelConfig)
+                        .setKeywordsFile(keywordsFile.absolutePath)
+                        .setKeywordsThreshold(0.25f)
+                        .build()
+                    spotter = KeywordSpotter(config)
                     modelReady = true
                 }
                 if (!running.get()) return@Thread
@@ -193,7 +201,7 @@ class WakeWordService : Service() {
                     val count = audio?.read(pcm, 0, pcm.size) ?: break
                     if (count <= 0) continue
                     val samples = FloatArray(count) { index -> pcm[index] / 32768.0f }
-                    stream?.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+                    stream?.acceptWaveform(samples, SAMPLE_RATE)
                     while (stream != null && kws.isReady(stream!!)) {
                         kws.decode(stream!!)
                         val detected = kws.getResult(stream!!).keyword
