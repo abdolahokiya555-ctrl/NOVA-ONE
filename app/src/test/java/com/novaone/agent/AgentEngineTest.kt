@@ -92,7 +92,8 @@ class AgentEngineTest {
             "اذهب للشاشة الرئيسية" to "home"
         )
         expected.forEach { (request, action) ->
-            assertEquals(request, action, AgentEngine.reply(request).action)
+            val actual = AgentEngine.reply(request).action
+            assertEquals("request=$request actual=$actual", action, actual)
         }
     }
 }
