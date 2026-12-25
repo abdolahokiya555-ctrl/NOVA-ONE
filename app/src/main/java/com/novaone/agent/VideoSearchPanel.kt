@@ -32,6 +32,7 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
     private val queryInput = EditText(context)
     private val browser = WebView(context)
     private var activeQuery = ""
+    private var activeMode = "video"
 
     init {
         orientation = VERTICAL
@@ -73,6 +74,19 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
         searchRow.addView(queryInput, LayoutParams(0, dp(46), 1f))
         searchRow.addView(go, LayoutParams(dp(65), dp(46)).apply { marginStart = dp(6) })
         addView(searchRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        val modes = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        listOf("فيديو" to "video", "الويب" to "web", "صور" to "images", "أخبار" to "news").forEach { (label, mode) ->
+            modes.addView(Button(context).apply {
+                text = label
+                textSize = 11f
+                minHeight = dp(36)
+                setTextColor(white)
+                background = rounded(0xFF344D6C.toInt(), 16)
+                setOnClickListener { search(queryInput.text.toString().ifBlank { activeQuery }, "all", mode) }
+            }, LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) })
+        }
+        addView(modes, LayoutParams(LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(5) })
 
         val sources = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val chips = LinearLayout(context).apply {
@@ -149,17 +163,19 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
         })
     }
 
-    fun search(query: String, source: String = "all") {
+    fun search(query: String, source: String = "all", mode: String = activeMode) {
         val clean = query.trim()
         if (clean.isBlank()) {
             Toast.makeText(context, "كتب موضوع البحث أولاً.", Toast.LENGTH_SHORT).show()
             return
         }
         activeQuery = clean
+        activeMode = mode
         queryInput.setText(clean)
         val scoped = if (source == "all") clean else "$clean site:$source"
         val encoded = URLEncoder.encode(scoped, StandardCharsets.UTF_8.name())
-        browser.loadUrl("https://www.google.com/search?tbm=vid&igu=1&q=$encoded")
+        val type = when (activeMode) { "images" -> "&tbm=isch"; "news" -> "&tbm=nws"; "video" -> "&tbm=vid"; else -> "" }
+        browser.loadUrl("https://www.google.com/search?igu=1$type&q=$encoded")
         if (visibility != View.VISIBLE) visibility = View.VISIBLE
     }
 
@@ -176,10 +192,17 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        fun extractMode(message: String): String = when {
+            message.startsWith("بحث ويب") || message.startsWith("بحث في الويب") || message.startsWith("search web", ignoreCase = true) -> "web"
+            message.startsWith("بحث صور") || message.startsWith("بحث عن صور") -> "images"
+            message.startsWith("بحث أخبار") || message.startsWith("بحث عن أخبار") -> "news"
+            else -> "video"
+        }
+
         fun extractQuery(message: String): String? {
             val text = message.trim()
             val patterns = listOf(
-                Regex("^(?:بحث فيديو|قلب على فيديو|قلب ليا على فيديو|بحث عن فيديو|بحث على فيديو|قلب على مقاطع|وريني فيديوهات|ابحث عن فيديو|ابحث عن فيلم|قلب على فيلم|قلب ليا على فيلم|بحث عن فيلم|بغيت نشوف فيديو)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE),
+                Regex("^(?:بحث فيديو|قلب على فيديو|قلب ليا على فيديو|بحث عن فيديو|بحث على فيديو|قلب على مقاطع|وريني فيديوهات|ابحث عن فيديو|ابحث عن فيلم|قلب على فيلم|قلب ليا على فيلم|بحث عن فيلم|بغيت نشوف فيديو|بحث ويب|بحث في الويب|بحث صور|بحث عن صور|بحث أخبار|بحث عن أخبار)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE),
                 Regex("^(?:video search|search videos|find videos|search movie)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE)
             )
             for (pattern in patterns) {
