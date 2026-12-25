@@ -431,7 +431,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Wi-Fi" to "افتح الواي فاي",
             "Bluetooth" to "افتح البلوتوث",
             "الإشعارات" to "افتح الإشعارات",
-            "رجوع" to "رجع"
+            "رجوع" to "رجع",
+            "Google" to "افتح Google",
+            "YouTube" to "افتح YouTube",
+            "TikTok" to "افتح TikTok",
+            "Instagram" to "افتح Instagram",
+            "Netflix" to "افتح Netflix",
+            "Chrome" to "افتح Chrome"
         ).forEach { (label, command) ->
             val chip = TextView(this).apply {
                 text = label
