@@ -11,7 +11,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
-import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -19,14 +18,10 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-/**
- * User-enabled accessibility bridge for explicit NOVA commands.
- * The avatar is rendered only while the user has enabled the floating assistant.
- */
+/** User-enabled bridge for explicit NOVA commands and its floating 3D avatar. */
 class NovaAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var floatingRoot: FrameLayout? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
 
     companion object {
         @Volatile private var active: NovaAccessibilityService? = null
@@ -42,25 +37,21 @@ class NovaAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         active = this
     }
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
-    private fun toggleBubble() {
-        if (floatingRoot != null) {
-            removeBubble()
-            return
+    private fun openAssistant() {
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
+        runCatching { startActivity(launch) }
+    }
+
+    private fun toggleBubble() {
+        if (floatingRoot != null) { removeBubble(); return }
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val density = resources.displayMetrics.density
-        val root = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                cornerRadius = 18 * density
-            }
-            clipChildren = false
-            clipToPadding = false
-        }
+        val root = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -71,7 +62,6 @@ class NovaAccessibilityService : AccessibilityService() {
             settings.setSupportZoom(false)
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
-            addJavascriptInterface(AvatarBridge(), "NovaBridge")
             loadUrl("file:///android_asset/nova_avatar.html")
         }
         root.addView(web, FrameLayout.LayoutParams(
@@ -89,20 +79,11 @@ class NovaAccessibilityService : AccessibilityService() {
                 setStroke((1.5*density).toInt(), Color.rgb(101, 214, 196))
             }
             elevation = 8 * density
-            isClickable = true
-            setOnClickListener {
-                val launch = Intent(this@NovaAccessibilityService, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                runCatching { startActivity(launch) }
-            }
         }
-        val handleParams = FrameLayout.LayoutParams(
+        root.addView(handle, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        )
-        root.addView(handle, handleParams)
-
+        ))
         val params = WindowManager.LayoutParams(
             (178 * density).toInt(), (246 * density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -113,10 +94,8 @@ class NovaAccessibilityService : AccessibilityService() {
             x = (8 * density).toInt()
             y = (150 * density).toInt()
         }
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
+        var downX = 0f; var downY = 0f
+        var startX = 0; var startY = 0
         var dragged = false
         handle.setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -124,7 +103,7 @@ class NovaAccessibilityService : AccessibilityService() {
                     downX = event.rawX; downY = event.rawY
                     startX = params.x; startY = params.y
                     dragged = false
-                    false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX; val dy = event.rawY - downY
@@ -134,35 +113,33 @@ class NovaAccessibilityService : AccessibilityService() {
                         params.y = startY + dy.toInt()
                         runCatching { wm.updateViewLayout(root, params) }
                     }
-                    dragged
+                    true
                 }
-                MotionEvent.ACTION_UP -> dragged
-                else -> false
+                MotionEvent.ACTION_UP -> {
+                    if (!dragged) openAssistant()
+                    true
+                }
+                else -> true
             }
         }
         runCatching {
             wm.addView(root, params)
             windowManager = wm
             floatingRoot = root
-            bubbleParams = params
-        }
-    }
-
-    private inner class AvatarBridge {
-        @JavascriptInterface fun openAssistant() {
-            val launch = Intent(this@NovaAccessibilityService, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            runCatching { startActivity(launch) }
         }
     }
 
     private fun removeBubble() {
         val root = floatingRoot ?: return
-        runCatching { (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() } }
+        runCatching {
+            (root.getChildAt(0) as? WebView)?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                destroy()
+            }
+        }
         runCatching { windowManager?.removeView(root) }
         floatingRoot = null
-        bubbleParams = null
         windowManager = null
     }
 
