@@ -59,6 +59,7 @@ class AgentEngineTest {
         val tapReply = AgentEngine.reply("اضغط على تسجيل الدخول")
         assertEquals(AgentId.DEVICE, tapReply.agent)
         assertEquals("tap:تسجيل الدخول", tapReply.action)
+        assertEquals("tap:فتح القائمة", AgentEngine.reply("اضغط على فتح القائمة").action)
         assertEquals("type:مرحبا", AgentEngine.reply("اكتب في الحقل مرحبا").action)
         assertEquals("scroll_down", AgentEngine.reply("مرر للأسفل").action)
         assertEquals("notifications", AgentEngine.reply("افتح الإشعارات").action)
