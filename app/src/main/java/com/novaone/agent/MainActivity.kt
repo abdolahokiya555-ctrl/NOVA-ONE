@@ -362,12 +362,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
         val minTotalRam = 3L * 1024L * 1024L * 1024L
-        val minAvailableRam = 1200L * 1024L * 1024L
+        // Gemma/LiteRT may allocate large native buffers during initialization.
+        // Refuse startup when free RAM is low instead of risking Android killing the app.
+        val minAvailableRam = 1800L * 1024L * 1024L
+        val availableMb = memory.availMem / (1024L * 1024L)
         check(memory.totalMem >= minTotalRam) {
-            "هاد الهاتف عندو ذاكرة إجمالية أقل من الحد المحافظ لتشغيل Gemma 1B. النموذج بقى مخزّن، ولكن ما شغلتوش باش نتفاداو توقف التطبيق."
+            "الذاكرة الإجمالية للهاتف أقل من الحد المحافظ لتشغيل Gemma 1B. النموذج باقي مخزّن، ولكن التشغيل توقف لحماية التطبيق."
         }
         check(memory.availMem >= minAvailableRam) {
-            "الذاكرة المتاحة دابا قليلة. سد التطبيقات الثقيلة وعاود تشغيل النموذج."
+            "الذاكرة المتاحة حالياً هي حوالي $availableMb MB، وGemma محتاج تقريباً 1800 MB فارغة على الأقل عند بدء التشغيل. سد التطبيقات الأخرى، أعد تشغيل الهاتف، ثم جرّب مرة أخرى."
         }
         aiStatus.text = "جاري تحميل النموذج فالذاكرة. أول تشغيل يقدر ياخذ شوية الوقت..."
         localAi.initialize()
