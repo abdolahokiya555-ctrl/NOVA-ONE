@@ -493,8 +493,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val videoQuery = VideoSearchPanel.extractQuery(message)
         if (videoQuery != null) {
             videoSearchPanel.visibility = View.VISIBLE
-            videoSearchPanel.search(videoQuery)
-            addMessage("NOVA • Video Search", "كنقلب على الفيديوهات المتعلقة بـ: $videoQuery. تقدر تبدل المصدر بين الكل وYouTube وTikTok وInstagram وNetflix وغيرها، والنتائج كتظهر داخل المحادثة.")
+            val searchMode = VideoSearchPanel.extractMode(message)
+            videoSearchPanel.search(videoQuery, mode = searchMode)
+            val modeLabel = when (searchMode) { "web" -> "الويب"; "images" -> "الصور"; "news" -> "الأخبار"; else -> "الفيديوهات" }
+            addMessage("NOVA • Smart Search", "كنقلب على $modeLabel المتعلقة بـ: $videoQuery. تقدر تبدل المصدر بين الكل وYouTube وTikTok وInstagram وNetflix وغيرها، والنتائج كتظهر داخل واجهة المحادثة.")
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             return
         }
