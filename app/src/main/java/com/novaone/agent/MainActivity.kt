@@ -49,7 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(4, 8, 4, 8)
         }
-        scroll.addView(transcript, ScrollView.LayoutParams(
+        scroll.addView(transcript, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         val composer = LinearLayout(this).apply {
@@ -59,7 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input = EditText(this).apply {
             hint = "كتب ليا أوامر أو سولني..."
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
