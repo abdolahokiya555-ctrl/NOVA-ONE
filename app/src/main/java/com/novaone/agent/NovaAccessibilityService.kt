@@ -466,20 +466,6 @@ class NovaAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun tapVisibleText(label: String): Boolean {
-        if (label.isBlank()) return false
-        val root = rootInActiveWindow ?: return false
-        val matches = root.findAccessibilityNodeInfosByText(label)
-        for (node in matches) {
-            var candidate: AccessibilityNodeInfo? = node
-            while (candidate != null) {
-                if (candidate.isClickable && candidate.isEnabled) return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                candidate = candidate.parent
-            }
-        }
-        return false
-    }
-
     private inline fun <T> runLogged(operation: String, fallback: T, block: () -> T): T {
         return try {
             block()
