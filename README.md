@@ -1,31 +1,39 @@
 # NOVA-ONE
 
-NOVA-ONE is an Android-first personal assistant project.
+NOVA-ONE is an Android-first assistant prototype built with Kotlin. The current milestone is **0.2.0**.
 
-## Current milestone: Android foundation
+## Included in 0.2.0
 
-The repository now contains:
-- A native Kotlin Android application.
-- A basic launch screen.
-- User-invoked speech recognition through Android's speech interface.
-- An optional Accessibility Service, enabled manually by the device owner.
-- A GitHub Actions workflow that builds and uploads a debug APK.
+- Native Android chat interface with Arabic-first layout.
+- Agent selector: Auto, Device, Developer, Study, Planner, Writer, and General.
+- Offline intent routing to deterministic local skills.
+- User-invoked speech recognition using Android's speech interface and Arabic (Morocco) locale.
+- Arabic text-to-speech when the device TTS engine supports it.
+- Local conversation history using Preferences DataStore, limited to the latest 40 messages.
+- A user-confirmed clear-history action.
+- Limited user-invoked intents for Wi-Fi settings, Bluetooth settings, general settings, and camera.
+- GitHub Actions workflow that builds and uploads a debug APK.
 
-## Build and download the APK
+## Important capability boundaries
+
+This release does **not** contain a generative language model. Agent names represent local skill handlers and routing logic, not separate autonomous AI models. Unknown requests are identified honestly instead of being answered with fabricated information.
+
+The Accessibility Service is passive only. It does not tap, type, read passwords, or navigate through other apps. Android requires the device owner to enable Accessibility manually. Voice recognition starts only after the user presses the microphone button and uses the Android speech-recognition provider.
+
+Conversation history is stored locally by the app and is not uploaded by this project. Speech recognition availability and whether speech is processed locally depend on the Android recognition service configured on the device.
+
+## Build
 
 1. Open the **Actions** tab.
 2. Select **Android APK**.
-3. Press **Run workflow**, or push a commit to `main`.
-4. Open the completed run and download the `NOVA-ONE-debug-apk` artifact.
+3. Open the latest successful run.
+4. Download the `NOVA-ONE-debug-apk` artifact.
 
-## Permissions and safety
+This workflow creates a **debug APK**, not a production release APK.
 
-The Accessibility Service is passive in this starter build. It does not tap, type, or navigate.
-Android requires the device owner to enable the service explicitly in system settings.
-Speech recognition starts only after the user presses the voice button.
+## Next engineering milestones
 
-## Not implemented yet
-
-This is the Android foundation, not the completed autonomous assistant. AI model integration,
-background processing, app-specific workflows, and user-confirmed automation are future work.
-The current voice test displays recognized speech but does not execute commands.
+1. Add automated tests for agent routing and command parsing.
+2. Add a tested on-device language model behind a provider interface, with model download, storage, RAM, and offline behavior made explicit.
+3. Add user-confirmed automation flows that respect Android permission boundaries.
+4. Add a release build, signing configuration, and device testing.
