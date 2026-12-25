@@ -34,6 +34,7 @@ class NovaAccessibilityService : AccessibilityService() {
     private var floatingRoot: FrameLayout? = null
     private var commandDialog: AlertDialog? = null
     private var savedInputNode: AccessibilityNodeInfo? = null
+    private var avatarWebView: WebView? = null
 
     companion object {
         @Volatile private var active: NovaAccessibilityService? = null
@@ -43,6 +44,7 @@ class NovaAccessibilityService : AccessibilityService() {
             service.toggleBubble()
             return true
         }
+        fun setAvatarState(state: String) { active?.updateAvatarState(state) }
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); active = this }
@@ -96,6 +98,7 @@ class NovaAccessibilityService : AccessibilityService() {
             }
             loadUrl("https://appassets.androidplatform.net/assets/nova_avatar.html")
         }
+        avatarWebView = web
         root.addView(web, FrameLayout.LayoutParams((166 * density).toInt(), (218 * density).toInt(), Gravity.CENTER))
         val handle = TextView(this).apply {
             text = "NOVA  ⋮"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
@@ -161,11 +164,18 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
     }
+    private fun updateAvatarState(state: String) {
+        val safeState = state.filter { it.isLetter() }.take(16)
+        floatingRoot?.post {
+            avatarWebView?.evaluateJavascript("window.setNovaState && window.setNovaState(\'$safeState\')", null)
+        }
+    }
+
     private fun removeBubble() {
         val root = floatingRoot ?: return
         runCatching { (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() } }
         runCatching { windowManager?.removeView(root) }
-        floatingRoot = null; windowManager = null
+        floatingRoot = null; windowManager = null; avatarWebView = null
     }
 
     private fun performCommand(command: String): Boolean = when {
