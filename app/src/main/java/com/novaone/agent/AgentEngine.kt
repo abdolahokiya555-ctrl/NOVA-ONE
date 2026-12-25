@@ -51,7 +51,7 @@ object AgentEngine {
         hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "اضغط", "انقر", "ضغط على",
             "اعدادات الهاتف", "اعدادات", "الكاميرا", "camera", "افتح الكاميرا",
             "افتح الواي فاي", "افتح البلوتوث", "رجع", "للخلف", "back", "home",
-            "الشاشة الرئيسية", "الاشعارات", "الاشعارات", "الاعدادات السريعة",
+            "الشاشة الرئيسية", "الاشعارات", "الاعدادات السريعة",
             "مرر للاعلى", "مرر للاسفل", "سكرول", "ضغط على", "انقر على", "افتح تطبيق", "شغل تطبيق", "كتب في", "اكتب في", "التطبيقات المفتوحة", "قائمة التطبيقات", "قفل الهاتف", "قفل الشاشة", "قائمة الطاقة")) -> AgentId.DEVICE
         hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
             "godot", "خطا برمجي", "تصحيح الكود", "compile", "build.gradle")) -> AgentId.DEVELOPER
@@ -92,11 +92,12 @@ object AgentEngine {
             hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "wifi"
             hasAny(q, listOf("بلوتوث", "bluetooth")) -> "bluetooth"
             hasAny(q, listOf("الكاميرا", "camera")) -> "camera"
+            // Specific quick-settings phrases must precede the generic settings keyword.
+            hasAny(q, listOf("الاعدادات السريعة", "لوحة الاختصارات", "الاختصارات السريعة")) -> "quick_settings"
             hasAny(q, listOf("اعدادات", "settings")) -> "settings"
             hasAny(q, listOf("رجع", "للخلف", "back")) -> "back"
             hasAny(q, listOf("الشاشة الرئيسية", "اذهب للرئيسية", "home")) -> "home"
             hasAny(q, listOf("الاشعارات", "افتح الاشعارات")) -> "notifications"
-            hasAny(q, listOf("الاعدادات السريعة", "لوحة الاختصارات")) -> "quick_settings"
             hasAny(q, listOf("مرر للاعلى", "سكرول للاعلى", "scroll up")) -> "scroll_up"
             hasAny(q, listOf("مرر للاسفل", "سكرول للاسفل", "scroll down")) -> "scroll_down"
             hasAny(q, listOf("التطبيقات المفتوحة", "قائمة التطبيقات")) -> "recents"
