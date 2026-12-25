@@ -59,6 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var cloudButton: Button
     private lateinit var gatewayStatus: TextView
     private lateinit var gatewayButton: Button
+    private lateinit var gatewayTestButton: Button
     private lateinit var profileButton: Button
     private val profileImageRequest = 4103
     private lateinit var connectionStatus: TextView
@@ -264,8 +265,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(cloudStatus)
         statusCard.addView(cloudButton)
+        gatewayTestButton = Button(this).apply {
+            text = "اختبار اتصال سيرفر المهام"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener { testAgentGatewayConnection() }
+        }
         statusCard.addView(gatewayStatus)
         statusCard.addView(gatewayButton)
+        statusCard.addView(gatewayTestButton)
         statusCard.addView(connectionStatus)
         statusCard.addView(connectionButton)
         statusCard.addView(aiStatus)
@@ -605,6 +614,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "سيرفر الوكلاء غير مربوط • LangGraph + أدوات Browser Use / Playwright / OpenHands من جهة السيرفر."
         }
         gatewayButton.text = if (agentGateway.isConfigured()) "إعدادات محرك تنفيذ المهام" else "ربط محرك تنفيذ المهام السحابي"
+        gatewayTestButton.isEnabled = agentGateway.isConfigured()
     }
 
     private fun showAgentGatewaySettings() {
@@ -684,7 +694,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 gatewayStatus.setTextColor(0xFFFFB86B.toInt())
             } finally {
                 gatewayButton.isEnabled = true
-                updateGatewayControls()
             }
         }
     }
