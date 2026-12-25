@@ -47,6 +47,11 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
+import com.novaone.agent.device.accessibility.AccessibilityController
+import com.novaone.agent.executor.ActionStatus
+import com.novaone.agent.executor.DefaultActionExecutor
+import com.novaone.agent.executor.NovaCommandFactory
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var videoSearchPanel: VideoSearchPanel
@@ -1126,22 +1131,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             action == "lock_screen" || action == "power_dialog"
         val executeNow = {
             if (isAccessibilityAction) {
-                if (!isNovaAccessibilityEnabled()) {
-                    AlertDialog.Builder(this)
-                        .setTitle("خاص تفعيل صلاحية التحكم")
-                        .setMessage("فعّل خدمة NOVA من إعدادات إمكانية الوصول، ثم أعد الأمر. الخدمة كتستعمل لتنفيذ الأوامر اللي كتأكدها.")
-                        .setNegativeButton("إغلاق", null)
-                        .setPositiveButton("فتح الإعدادات") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                        .show()
-                } else if (!NovaAccessibilityService.execute(action)) {
-                    Toast.makeText(this, "ما تنفذش الأمر: ما لقيتش العنصر أو التطبيق المطلوب، أو النظام رفض العملية.", Toast.LENGTH_LONG).show()
-                    NovaAccessibilityService.setAvatarState("idle")
-                } else {
-                    Toast.makeText(this, "NOVA نفذت الأمر.", Toast.LENGTH_SHORT).show()
+                activityScope.launch {
+                    val command = NovaCommandFactory.fromLegacyAction(UUID.randomUUID().toString(), action)
+                    if (command == null) {
+                        Toast.makeText(this@MainActivity, "الأمر غير مدعوم أو ناقص المعطيات.", Toast.LENGTH_LONG).show()
+                    } else {
+                        val executor = DefaultActionExecutor(
+                            this@MainActivity,
+                            AccessibilityController(this@MainActivity)
+                        )
+                        val result = executor.execute(command)
+                        val message = when (result.status) {
+                            ActionStatus.VERIFIED_SUCCESS -> "تأكد التنفيذ: ${result.code}"
+                            ActionStatus.UNVERIFIED -> "أُرسل الأمر لكن لم يمكن إثبات النتيجة: ${result.code}"
+                            ActionStatus.FAILED -> "فشل التنفيذ: ${result.code} • ${result.message}"
+                            ActionStatus.PERMISSION_REQUIRED -> "الصلاحية مطلوبة: ${result.code}"
+                            ActionStatus.CONFIRMATION_REQUIRED -> "الأمر يحتاج تأكيداً إضافياً: ${result.code}"
+                        }
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        if (result.status == ActionStatus.PERMISSION_REQUIRED) {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("خاص تفعيل صلاحية التحكم")
+                                .setMessage(result.message)
+                                .setNegativeButton("إغلاق", null)
+                                .setPositiveButton("فتح الإعدادات") { _, _ ->
+                                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                }
+                                .show()
+                        }
+                    }
                 }
             } else {
-                try { startActivity(details.third) }
-                catch (_: Exception) { Toast.makeText(this, "ماقدرتش نفتح هاد الصفحة فالهاتف.", Toast.LENGTH_SHORT).show() }
+                try {
+                    details.third?.let { startActivity(it) }
+                } catch (error: Exception) {
+                    Toast.makeText(this, "تعذر فتح الصفحة: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                }
             }
         }
         if (!requiresConfirmation) {
