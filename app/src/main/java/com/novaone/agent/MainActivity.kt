@@ -1,6 +1,7 @@
 package com.novaone.agent
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
@@ -35,6 +36,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var agentStatus: TextView
     private lateinit var agentStrip: LinearLayout
+    private lateinit var aiStatus: TextView
+    private lateinit var aiButton: Button
+    private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -52,10 +56,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         buildInterface()
+        updateAiControls()
         activityScope.launch {
             val saved = ConversationMemory.load(this@MainActivity)
             if (saved.isEmpty()) {
-                addMessage("NOVA", "مرحبا بك فـ NOVA-ONE. اختار وكيلاً أو خلّي Auto يوجّه رسالتك. هاد النسخة كتخدم محلياً بمهارات مبرمجة، والنموذج اللغوي الكبير مازال ما تدمجش.")
+                addMessage("NOVA", "مرحبا بك فـ NOVA-ONE. اختار وكيلاً أو خلّي Auto يوجّه رسالتك. تقدر تحمل وتفعّل نموذج الذكاء الاصطناعي المحلي من البطاقة اللي فوق.")
             } else {
                 restoringHistory = true
                 saved.forEach { entry -> addMessage(entry.speaker, entry.message) }
@@ -109,10 +114,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = Typeface.DEFAULT_BOLD
         })
         statusCard.addView(TextView(this).apply {
-            text = "الوكلاء والمهارات المحلية متاحة  |  نموذج LLM: غير مدمج"
+            text = "الوكلاء والمهارات المحلية متاحة  |  الذكاء الاصطناعي يعمل محلياً"
             textSize = 11f
             setTextColor(muted)
         })
+        aiStatus = TextView(this).apply {
+            text = "النموذج غير مثبت • الحجم التقريبي 584 MB"
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(7), 0, dp(3))
+        }
+        aiButton = Button(this).apply {
+            text = "تحميل نموذج الذكاء الاصطناعي (584 MB)"
+            textSize = 12f
+            setTextColor(navy)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(accent, 14)
+            setOnClickListener { prepareLocalAi() }
+        }
+        statusCard.addView(aiStatus)
+        statusCard.addView(aiButton)
 
         val agentsTitle = TextView(this).apply {
             text = "الوكلاء المتخصصون"
@@ -249,6 +270,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         addMessage("أنت", message)
         val q = message.lowercase(Locale.ROOT)
+        val isLocalUtility = q.contains("الوقت") || q.contains("شحال فالساعة") ||
+            q.contains("time") || q.contains("التاريخ") ||
+            (q.contains("نهار") && q.contains("اليوم")) || q.contains("date")
         val reply = when {
             q.contains("الوقت") || q.contains("شحال فالساعة") || q.contains("time") ->
                 AgentReply(AgentId.GENERAL, "الوقت دابا هو " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
@@ -256,10 +280,101 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AgentReply(AgentId.GENERAL, "تاريخ اليوم هو " + SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date()))
             else -> AgentEngine.reply(message, selectedAgent)
         }
-        agentStatus.text = "${reply.agent.title} • ${reply.agent.subtitle}"
-        addMessage(reply.agent.title, reply.text)
-        performLocalAction(reply.action)
-        speak(reply.text)
+
+        activityScope.launch {
+            val useModel = !isLocalUtility && reply.action == null &&
+                reply.agent != AgentId.DEVICE && localAi.isReady()
+            agentStatus.text = if (useModel) "NOVA AI • كيعالج الطلب محلياً..." else
+                "${reply.agent.title} • ${reply.agent.subtitle}"
+            val answer = if (useModel) {
+                runCatching { localAi.reply(message, reply.agent) }
+                    .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
+            } else {
+                reply.text
+            }
+            addMessage(reply.agent.title, answer)
+            performLocalAction(reply.action)
+            speak(answer)
+        }
+    }
+
+    private fun updateAiControls() {
+        if (localAi.isReady()) {
+            aiStatus.text = "النموذج محمّل ويعمل محلياً."
+            aiButton.text = "الذكاء الاصطناعي مفعّل"
+            aiButton.isEnabled = false
+        } else if (localAi.isModelInstalled()) {
+            aiStatus.text = "النموذج موجود على الهاتف. اضغط لتشغيله."
+            aiButton.text = "تشغيل نموذج الذكاء الاصطناعي"
+        } else {
+            aiStatus.text = "النموذج غير مثبت • الحجم التقريبي 584 MB"
+            aiButton.text = "تحميل نموذج الذكاء الاصطناعي (584 MB)"
+        }
+    }
+
+    private fun prepareLocalAi() {
+        if (localAi.isReady()) return
+        if (localAi.isModelInstalled()) {
+            activityScope.launch {
+                aiButton.isEnabled = false
+                try {
+                    activateLocalAi()
+                } catch (error: Exception) {
+                    aiStatus.text = error.message ?: "تعذر تشغيل النموذج."
+                    Toast.makeText(this@MainActivity, aiStatus.text, Toast.LENGTH_LONG).show()
+                } finally {
+                    aiButton.isEnabled = !localAi.isReady()
+                }
+            }
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("تحميل نموذج الذكاء الاصطناعي")
+            .setMessage("حجم النموذج حوالي 584 MB. غادي يتحمل مرة واحدة ويتخزن فالهاتف. من بعد يقدر يخدم بلا إنترنت. راجع شروط استعمال Gemma قبل التحميل، واستعمل Wi-Fi إذا كان حجم البيانات مهم بالنسبة ليك.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تحميل") { _, _ -> downloadAndActivateAi() }
+            .show()
+    }
+
+    private fun downloadAndActivateAi() {
+        aiButton.isEnabled = false
+        activityScope.launch {
+            try {
+                aiStatus.text = "جاري تنزيل النموذج..."
+                localAi.downloadModel { progress ->
+                    runOnUiThread { aiStatus.text = "تحميل النموذج: $progress%" }
+                }
+                aiStatus.text = "اكتمل التنزيل. جاري تهيئة محرك الذكاء الاصطناعي..."
+                activateLocalAi()
+            } catch (error: Exception) {
+                aiStatus.text = error.message ?: "فشل تنزيل أو تشغيل النموذج."
+                Toast.makeText(this@MainActivity, aiStatus.text, Toast.LENGTH_LONG).show()
+            } finally {
+                aiButton.isEnabled = !localAi.isReady()
+                updateAiControls()
+            }
+        }
+    }
+
+    private suspend fun activateLocalAi() {
+        val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val minTotalRam = 4L * 1024L * 1024L * 1024L
+        val minAvailableRam = 1200L * 1024L * 1024L
+        check(memory.totalMem >= minTotalRam) {
+            "هاد الهاتف عندو ذاكرة إجمالية أقل من الحد المحافظ لتشغيل Gemma 1B. النموذج بقى مخزّن، ولكن ما شغلتوش باش نتفاداو توقف التطبيق."
+        }
+        check(memory.availMem >= minAvailableRam) {
+            "الذاكرة المتاحة دابا قليلة. سد التطبيقات الثقيلة وعاود تشغيل النموذج."
+        }
+        aiStatus.text = "جاري تحميل النموذج فالذاكرة. أول تشغيل يقدر ياخذ شوية الوقت..."
+        localAi.initialize()
+        aiStatus.text = "Gemma 3 1B مفعّل • الاستدلال محلي وبلا API."
+        aiButton.text = "الذكاء الاصطناعي مفعّل"
+        aiButton.isEnabled = false
+        Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
     }
 
     private fun performLocalAction(action: String?) {
@@ -354,6 +469,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
+        if (::aiButton.isInitialized) localAi.close()
         activityScope.cancel()
         super.onDestroy()
     }
