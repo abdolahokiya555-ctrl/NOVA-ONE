@@ -327,6 +327,51 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
 
+    private fun performTap(text: String): Boolean {
+        if (text.isBlank()) return false
+        val root = rootInActiveWindow ?: return false
+        val matches = root.findAccessibilityNodeInfosByText(text)
+        for (match in matches) {
+            var candidate: AccessibilityNodeInfo? = match
+            while (candidate != null) {
+                if (candidate.isClickable && candidate.isEnabled) {
+                    if (candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+                candidate = candidate.parent
+            }
+        }
+        return false
+    }
+
+    private fun performSetText(value: String): Boolean {
+        if (value.isEmpty()) return false
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!focused.isEditable || !focused.isEnabled) return false
+        val args = android.os.Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
+        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun performScroll(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val target = findScrollable(root) ?: return false
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        return target.performAction(action)
+    }
+
+    private fun performGlobal(action: GlobalAccessibilityAction): Boolean = when (action) {
+        GlobalAccessibilityAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+        GlobalAccessibilityAction.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+        GlobalAccessibilityAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        GlobalAccessibilityAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        GlobalAccessibilityAction.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        GlobalAccessibilityAction.LOCK_SCREEN ->
+            if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
+        GlobalAccessibilityAction.POWER_DIALOG -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+    }
+
     private suspend fun awaitForegroundPackageInternal(
         expectedPackage: String,
         timeoutMs: Long
