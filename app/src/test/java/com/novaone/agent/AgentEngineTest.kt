@@ -99,8 +99,8 @@ class AgentEngineTest {
     @Test
     fun genericInstalledAppLaunchSupportsDarijaEnterCommands() {
         assertEquals("launch:يوتيوب", AgentEngine.reply("دخل ليوتيوب").action)
-        assertEquals("launch:Instagram", AgentEngine.reply("دخل للتطبيق Instagram").action)
-        assertEquals("launch:Netflix", AgentEngine.reply("دخل لتطبيق Netflix").action)
+        assertEquals("launch:instagram", AgentEngine.reply("دخل للتطبيق Instagram").action)
+        assertEquals("launch:netflix", AgentEngine.reply("دخل لتطبيق Netflix").action)
     }
 
     @Test
