@@ -11,8 +11,8 @@ android {
         applicationId = "com.novaone.standalone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.4.2-standalone"
+        versionCode = 8
+        versionName = "1.4.3-standalone"
     }
 
     buildTypes {
