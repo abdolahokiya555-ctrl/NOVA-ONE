@@ -32,6 +32,21 @@ class AgentEngineTest {
     }
 
     @Test
+    fun deviceRouterOnlyProducesAllowlistedActions() {
+        val allowed = setOf("wifi", "bluetooth", "camera", "settings")
+        val requests = listOf(
+            "افتح الواي فاي" to "wifi",
+            "افتح البلوتوث" to "bluetooth",
+            "افتح الكاميرا" to "camera",
+            "افتح الإعدادات" to "settings"
+        )
+        requests.forEach { (request, expected) ->
+            assertEquals(expected, AgentEngine.reply(request).action)
+        }
+        assertTrue(AgentEngine.reply("حول المال إلى شخص").action !in allowed)
+    }
+
+    @Test
     fun unknownQuestionsAreNotPretendedToBeAnsweredByAnLlm() {
         val reply = AgentEngine.reply("سؤال ما عندوش skill")
         assertEquals(AgentId.GENERAL, reply.agent)
