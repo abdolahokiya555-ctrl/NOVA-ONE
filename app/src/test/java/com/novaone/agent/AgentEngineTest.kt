@@ -88,6 +88,14 @@ class AgentEngineTest {
     }
 
     @Test
+    fun spokenAppLaunchPhrasesRouteToDeviceActions() {
+        assertEquals("launch:يوتيوب", AgentEngine.reply("افتح يوتيوب").action)
+        assertEquals("launch:واتساب", AgentEngine.reply("شغل واتساب").action)
+        assertEquals("launch:يوتيوب", AgentEngine.reply("سير ليوتيوب").action)
+        assertEquals("launch:كروم", AgentEngine.reply("مشي لكروم").action)
+    }
+
+    @Test
     fun specificQuickSettingsCommandWinsOverGenericSettingsKeyword() {
         val requests = listOf(
             "افتح الإعدادات السريعة",
