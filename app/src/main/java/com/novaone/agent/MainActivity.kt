@@ -80,11 +80,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedAgent = AgentId.AUTO
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val navy = 0xFF101827.toInt()
-    private val panel = 0xFF182438.toInt()
-    private val accent = 0xFF65D6C4.toInt()
-    private val muted = 0xFF9BAAC0.toInt()
-    private val white = 0xFFF4F7FB.toInt()
+    private val navy = 0xFF080D19.toInt()
+    private val panel = 0xFF151F33.toInt()
+    private val accent = 0xFF72E5D2.toInt()
+    private val muted = 0xFFA8B5CC.toInt()
+    private val white = 0xFFF6F8FF.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,7 +110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(12))
-            setBackgroundColor(navy)
+            background = screenGradient()
         }
 
         val top = LinearLayout(this).apply {
@@ -125,7 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = Typeface.DEFAULT_BOLD
         })
         brand.addView(TextView(this).apply {
-            text = "مساعدك الذكي • إصدار تجريبي"
+            text = "مركز التحكم الذكي • مساعدك الشخصي"
             textSize = 12f
             setTextColor(muted)
         })
@@ -150,16 +150,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = rounded(panel, 18)
+            background = premiumCard(18)
         }
         statusCard.addView(TextView(this).apply {
-            text = "●  محرك المهارات المحلية نشيط"
+            text = "✦  NOVA CORE  •  جاهز للعمل"
             textSize = 14f
             setTextColor(accent)
             typeface = Typeface.DEFAULT_BOLD
         })
         statusCard.addView(TextView(this).apply {
-            text = "Google AI Studio للنماذج السحابية، وGemma كبديل محلي بلا إنترنت."
+            text = "تحكم بالهاتف، وكلاء متخصصون، ومحادثة صوتية في واجهة واحدة."
             textSize = 11f
             setTextColor(muted)
         })
@@ -314,7 +314,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val composerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(8), dp(9), dp(7))
-            background = rounded(panel, 20)
+            background = premiumCard(20)
         }
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1032,6 +1032,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
     }
+
+    private fun screenGradient(): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF080D19.toInt(), 0xFF101A2B.toInt(), 0xFF11152A.toInt())
+        )
+
+    private fun premiumCard(radius: Int): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF1A2940.toInt(), 0xFF121C2E.toInt())
+        ).apply {
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), 0xFF2D415D.toInt())
+        }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
