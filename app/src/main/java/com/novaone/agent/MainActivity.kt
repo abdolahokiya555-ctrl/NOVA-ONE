@@ -34,6 +34,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.withContext
@@ -204,6 +205,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(wakeStatus)
         statusCard.addView(wakeButton)
+        statusCard.addView(Button(this).apply {
+            text = "إعدادات الصوت وتحسين النطق"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener { showVoiceSettings() }
+        })
         connectionStatus = TextView(this).apply {
             text = "حالة الاتصال: " + if (hasInternetConnection()) "الإنترنت متصل" else "لا يوجد اتصال بالإنترنت"
             textSize = 11f
@@ -800,22 +808,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun performLocalAction(action: String?) {
+        if (action == null) return
+        val isAccessibilityAction = action in setOf("back", "home", "notifications", "quick_settings", "scroll_up", "scroll_down") || action.startsWith("tap:")
         val details = when (action) {
             "wifi" -> Triple("فتح إعدادات Wi-Fi", "غادي يفتح إعدادات الشبكة فقط. اختيار الشبكة أو إدخال كلمة السر كيبقى بيدك.", Intent(Settings.ACTION_WIFI_SETTINGS))
-            "bluetooth" -> Triple("فتح إعدادات Bluetooth", "غادي يفتح صفحة Bluetooth. ما غاديش نربط أو نفصل أي جهاز تلقائياً.", Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            "bluetooth" -> Triple("فتح إعدادات Bluetooth", "غادي يفتح صفحة Bluetooth. التغيير كيبقى بيدك.", Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             "settings" -> Triple("فتح إعدادات الهاتف", "غادي يفتح إعدادات Android العامة بلا تغيير أي خيار.", Intent(Settings.ACTION_SETTINGS))
-            "camera" -> Triple("فتح الكاميرا", "غادي نحاول نفتح تطبيق الكاميرا. التصوير ما كيبدأش تلقائياً.", Intent("android.media.action.IMAGE_CAPTURE"))
-            else -> return
+            "camera" -> Triple("فتح الكاميرا", "غادي نفتح تطبيق الكاميرا بلا التقاط صورة تلقائياً.", Intent("android.media.action.IMAGE_CAPTURE"))
+            "back" -> Triple("الرجوع", "غادي ينفذ أمر الرجوع للشاشة السابقة.", null)
+            "home" -> Triple("الشاشة الرئيسية", "غادي يرجع للشاشة الرئيسية.", null)
+            "notifications" -> Triple("الإشعارات", "غادي يفتح لوحة الإشعارات.", null)
+            "quick_settings" -> Triple("الإعدادات السريعة", "غادي يفتح لوحة الإعدادات السريعة.", null)
+            "scroll_up" -> Triple("التمرير للأعلى", "غادي يمرر الشاشة الحالية للأعلى.", null)
+            "scroll_down" -> Triple("التمرير للأسفل", "غادي يمرر الشاشة الحالية للأسفل.", null)
+            else -> if (action.startsWith("tap:")) Triple("الضغط على عنصر", "غادي يحاول يضغط على العنصر الظاهر: ${action.removePrefix("tap:")}", null) else return
         }
         AlertDialog.Builder(this)
             .setTitle(details.first)
-            .setMessage(details.second + "\n\nواش تسمح لـ NOVA تفتح هاد الصفحة دابا؟")
+            .setMessage(details.second + "\n\nواش تأكد تنفيذ الأمر؟")
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("تأكيد الفتح") { _, _ ->
-                try {
-                    startActivity(details.third)
-                } catch (_: Exception) {
-                    Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق فالهاتف.", Toast.LENGTH_SHORT).show()
+            .setPositiveButton("تأكيد") { _, _ ->
+                if (isAccessibilityAction) {
+                    if (!NovaAccessibilityService.execute(action)) {
+                        AlertDialog.Builder(this)
+                            .setTitle("خاص تفعيل صلاحية التحكم")
+                            .setMessage("فعّل خدمة NOVA من إعدادات إمكانية الوصول، ثم أعد الأمر. الخدمة كتستعمل غير لتنفيذ الأوامر اللي كتأكدها.")
+                            .setNegativeButton("إغلاق", null)
+                            .setPositiveButton("فتح الإعدادات") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                            .show()
+                    }
+                } else {
+                    try { startActivity(details.third) }
+                    catch (_: Exception) { Toast.makeText(this, "ماقدرتش نفتح هاد الصفحة فالهاتف.", Toast.LENGTH_SHORT).show() }
                 }
             }
             .show()
@@ -898,7 +922,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (ttsReady) {
             val result = tts?.setLanguage(Locale("ar"))
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) ttsReady = false
+            val prefs = getSharedPreferences("nova_voice_settings", Context.MODE_PRIVATE)
+            tts?.setSpeechRate(prefs.getFloat("speech_rate", 0.88f))
+            tts?.setPitch(prefs.getFloat("speech_pitch", 0.96f))
         }
+    }
+
+    private fun showVoiceSettings() {
+        val prefs = getSharedPreferences("nova_voice_settings", Context.MODE_PRIVATE)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val rateValue = TextView(this).apply { setTextColor(white); textSize = 13f }
+        val rate = SeekBar(this).apply {
+            max = 100
+            progress = ((prefs.getFloat("speech_rate", 0.88f) - 0.55f) / 0.9f * 100f).toInt().coerceIn(0, 100)
+        }
+        val pitchValue = TextView(this).apply { setTextColor(white); textSize = 13f }
+        val pitch = SeekBar(this).apply {
+            max = 100
+            progress = ((prefs.getFloat("speech_pitch", 0.96f) - 0.65f) / 0.8f * 100f).toInt().coerceIn(0, 100)
+        }
+        fun refresh() {
+            val r = 0.55f + rate.progress / 100f * 0.9f
+            val p = 0.65f + pitch.progress / 100f * 0.8f
+            rateValue.text = "سرعة الكلام: ${"%.2f".format(Locale.US, r)}"
+            pitchValue.text = "حدة الصوت: ${"%.2f".format(Locale.US, p)}"
+            tts?.setSpeechRate(r)
+            tts?.setPitch(p)
+        }
+        rate.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = refresh()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        pitch.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = refresh()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        panel.addView(TextView(this).apply { text = "خفّض السرعة أو عدّل حدة الصوت حتى تلقى نطقاً مريحاً."; setTextColor(muted); textSize = 12f })
+        panel.addView(rateValue); panel.addView(rate)
+        panel.addView(pitchValue); panel.addView(pitch)
+        refresh()
+        AlertDialog.Builder(this)
+            .setTitle("تحسين صوت NOVA")
+            .setView(panel)
+            .setNegativeButton("إلغاء") { _, _ ->
+                tts?.setSpeechRate(prefs.getFloat("speech_rate", 0.88f))
+                tts?.setPitch(prefs.getFloat("speech_pitch", 0.96f))
+            }
+            .setNeutralButton("تجربة الصوت") { _, _ -> speak("مرحبا، هذا اختبار لصوت NOVA. يمكن تعديل السرعة ووضوح النطق من هنا.") }
+            .setPositiveButton("حفظ") { _, _ ->
+                prefs.edit()
+                    .putFloat("speech_rate", 0.55f + rate.progress / 100f * 0.9f)
+                    .putFloat("speech_pitch", 0.65f + pitch.progress / 100f * 0.8f)
+                    .apply()
+                speak("تم حفظ إعدادات الصوت.")
+            }
+            .show()
     }
 
     private fun speak(text: String) {
