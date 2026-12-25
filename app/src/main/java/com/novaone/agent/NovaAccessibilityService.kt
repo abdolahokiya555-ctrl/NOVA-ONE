@@ -58,6 +58,8 @@ class NovaAccessibilityService : AccessibilityService() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false
             settings.allowFileAccess = true
+            settings.allowFileAccessFromFileURLs = true
+            settings.allowUniversalAccessFromFileURLs = true
             settings.allowContentAccess = false
             settings.setSupportZoom(false)
             webChromeClient = WebChromeClient()
