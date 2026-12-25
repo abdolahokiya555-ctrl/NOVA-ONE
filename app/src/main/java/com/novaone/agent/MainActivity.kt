@@ -51,7 +51,8 @@ import java.util.UUID
 import com.novaone.agent.device.accessibility.AccessibilityController
 import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.DefaultActionExecutor
-import com.novaone.agent.executor.NovaCommandFactory
+import com.novaone.agent.executor.NovaCommand
+import com.novaone.agent.executor.NovaAction
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var videoSearchPanel: VideoSearchPanel
@@ -523,7 +524,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         NovaAccessibilityService.setAvatarState("thinking")
         activityScope.launch {
-            val needsAi = !isLocalUtility && reply.action == null && reply.agent != AgentId.DEVICE
+            val needsAi = !isLocalUtility && reply.command == null && reply.localTask == null && reply.agent != AgentId.DEVICE
             val useGateway = needsAi && agentGateway.isConfigured()
             val useCloud = needsAi && !useGateway && cloudAi.isConfigured()
             val useLocal = needsAi && !useGateway && !useCloud && localAi.isReady()
@@ -560,7 +561,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             addMessage(reply.agent.title, answer)
             NovaAccessibilityService.setAvatarState("speaking")
-            performLocalAction(reply.action, voiceInitiated = fromVoice)
+            performLocalAction(reply.command, reply.localTask, voiceInitiated = fromVoice)
             speak(answer)
         }
     }
@@ -1091,93 +1092,77 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 
-    private fun performLocalAction(action: String?, voiceInitiated: Boolean = false) {
-        if (action == null) return
-        if (action == "godot:create_horror_game") {
+    private fun performLocalAction(
+        command: NovaCommand?,
+        localTask: String? = null,
+        voiceInitiated: Boolean = false
+    ) {
+        if (localTask == "godot:create_horror_game") {
             buildGodotHorrorGame()
             return
         }
-        if (action == "launch:godot") {
-            launchGodotEditor()
-            return
-        }
-        val isAccessibilityAction = action in setOf(
-            "back", "home", "recents", "notifications", "quick_settings",
-            "power_dialog", "lock_screen", "scroll_up", "scroll_down"
-        ) || action.startsWith("tap:") || action.startsWith("type:") || action.startsWith("launch:")
+        if (command == null) return
+
+        val action = command.action
+        val label = command.params["label"] ?: command.params["package"].orEmpty()
+        val targetText = command.params["text"].orEmpty()
         val details = when (action) {
-            "wifi" -> Triple("فتح إعدادات Wi-Fi", "غادي يفتح إعدادات الشبكة فقط. اختيار الشبكة أو إدخال كلمة السر كيبقى بيدك.", Intent(Settings.ACTION_WIFI_SETTINGS))
-            "bluetooth" -> Triple("فتح إعدادات Bluetooth", "غادي يفتح صفحة Bluetooth. التغيير كيبقى بيدك.", Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            "settings" -> Triple("فتح إعدادات الهاتف", "غادي يفتح إعدادات Android العامة بلا تغيير أي خيار.", Intent(Settings.ACTION_SETTINGS))
-            "camera" -> Triple("فتح الكاميرا", "غادي نفتح تطبيق الكاميرا بلا التقاط صورة تلقائياً.", Intent("android.media.action.IMAGE_CAPTURE"))
-            "back" -> Triple("الرجوع", "غادي ينفذ أمر الرجوع للشاشة السابقة.", null)
-            "home" -> Triple("الشاشة الرئيسية", "غادي يرجع للشاشة الرئيسية.", null)
-            "recents" -> Triple("التطبيقات المفتوحة", "غادي يعرض التطبيقات المفتوحة مؤخراً.", null)
-            "notifications" -> Triple("الإشعارات", "غادي يفتح لوحة الإشعارات.", null)
-            "quick_settings" -> Triple("الإعدادات السريعة", "غادي يفتح لوحة الإعدادات السريعة.", null)
-            "power_dialog" -> Triple("قائمة الطاقة", "غادي يعرض قائمة الطاقة فقط، ولن يختار إيقاف الهاتف أو إعادة تشغيله.", null)
-            "lock_screen" -> Triple("قفل الشاشة", "غادي يقفل الشاشة بعد التأكيد.", null)
-            "scroll_up" -> Triple("التمرير للأعلى", "غادي يمرر الشاشة الحالية للأعلى.", null)
-            "scroll_down" -> Triple("التمرير للأسفل", "غادي يمرر الشاشة الحالية للأسفل.", null)
-            else -> when {
-                action.startsWith("tap:") -> Triple("الضغط على عنصر", "غادي يحاول يضغط على العنصر الظاهر: ${action.removePrefix("tap:")}", null)
-                action.startsWith("type:") -> Triple("كتابة نص", "غادي يكتب النص فالحقل النشيط فقط:\n${action.removePrefix("type:")}", null)
-                action.startsWith("launch:") -> Triple("فتح تطبيق", "غادي يبحث على التطبيق: ${action.removePrefix("launch:")} ويفتحه.", null)
-                else -> return
-            }
+            NovaAction.OPEN_APP -> Triple("فتح تطبيق", "غادي نحاول نفتح التطبيق: $label ثم نتحقق من package ديالو فالواجهة.", "open_app")
+            NovaAction.OPEN_SYSTEM_PAGE -> Triple("فتح صفحة Android", "غادي نفتح صفحة النظام المطلوبة دون تغيير إعداداتك تلقائياً.", "system_page")
+            NovaAction.ACCESSIBILITY_TAP -> Triple("الضغط على عنصر", "غادي نحاول نضغط على العنصر الظاهر: $targetText", "tap")
+            NovaAction.ACCESSIBILITY_TYPE -> Triple("كتابة نص", "غادي نكتب النص فالحقل النشيط فقط:\n$targetText", "type")
+            NovaAction.ACCESSIBILITY_SCROLL_FORWARD -> Triple("التمرير للأسفل", "غادي نمرر الشاشة الحالية للأسفل.", "scroll")
+            NovaAction.ACCESSIBILITY_SCROLL_BACKWARD -> Triple("التمرير للأعلى", "غادي نمرر الشاشة الحالية للأعلى.", "scroll")
+            NovaAction.GLOBAL_BACK -> Triple("الرجوع", "غادي نرجع للشاشة السابقة.", "navigation")
+            NovaAction.GLOBAL_HOME -> Triple("الشاشة الرئيسية", "غادي نرجع للشاشة الرئيسية.", "navigation")
+            NovaAction.GLOBAL_RECENTS -> Triple("التطبيقات المفتوحة", "غادي نعرض التطبيقات المفتوحة مؤخراً.", "navigation")
+            NovaAction.GLOBAL_NOTIFICATIONS -> Triple("الإشعارات", "غادي نفتح لوحة الإشعارات.", "navigation")
+            NovaAction.GLOBAL_QUICK_SETTINGS -> Triple("الإعدادات السريعة", "غادي نفتح لوحة الاختصارات.", "navigation")
+            NovaAction.GLOBAL_LOCK_SCREEN -> Triple("قفل الشاشة", "غادي نقفل الشاشة بعد التأكيد.", "sensitive")
+            NovaAction.GLOBAL_POWER_DIALOG -> Triple("قائمة الطاقة", "غادي نعرض قائمة الطاقة فقط.", "sensitive")
         }
         val requiresConfirmation = !voiceInitiated ||
-            action.startsWith("tap:") || action.startsWith("type:") ||
-            action == "lock_screen" || action == "power_dialog"
+            action == NovaAction.ACCESSIBILITY_TAP ||
+            action == NovaAction.ACCESSIBILITY_TYPE ||
+            action == NovaAction.GLOBAL_LOCK_SCREEN ||
+            action == NovaAction.GLOBAL_POWER_DIALOG
+
         val executeNow = {
-            if (isAccessibilityAction) {
-                activityScope.launch {
-                    val command = NovaCommandFactory.fromLegacyAction(UUID.randomUUID().toString(), action)
-                    if (command == null) {
-                        Toast.makeText(this@MainActivity, "الأمر غير مدعوم أو ناقص المعطيات.", Toast.LENGTH_LONG).show()
-                    } else {
-                        val executor = DefaultActionExecutor(
-                            this@MainActivity,
-                            AccessibilityController(this@MainActivity)
-                        )
-                        val result = executor.execute(command)
-                        val message = when (result.status) {
-                            ActionStatus.VERIFIED_SUCCESS -> "تأكد التنفيذ: ${result.code}"
-                            ActionStatus.UNVERIFIED -> "أُرسل الأمر لكن لم يمكن إثبات النتيجة: ${result.code}"
-                            ActionStatus.FAILED -> "فشل التنفيذ: ${result.code} • ${result.message}"
-                            ActionStatus.PERMISSION_REQUIRED -> "الصلاحية مطلوبة: ${result.code}"
-                            ActionStatus.CONFIRMATION_REQUIRED -> "الأمر يحتاج تأكيداً إضافياً: ${result.code}"
-                        }
-                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                        if (result.status == ActionStatus.PERMISSION_REQUIRED) {
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("خاص تفعيل صلاحية التحكم")
-                                .setMessage(result.message)
-                                .setNegativeButton("إغلاق", null)
-                                .setPositiveButton("فتح الإعدادات") { _, _ ->
-                                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                }
-                                .show()
-                        }
-                    }
+            activityScope.launch {
+                val executor = DefaultActionExecutor(
+                    this@MainActivity,
+                    AccessibilityController(this@MainActivity)
+                )
+                val result = executor.execute(command.copy(requiresConfirmation = false))
+                val message = when (result.status) {
+                    ActionStatus.VERIFIED_SUCCESS -> "تأكد التنفيذ بدليل: ${result.code}"
+                    ActionStatus.UNVERIFIED -> "الأمر تقبل، ولكن النتيجة غير مثبتة: ${result.code}"
+                    ActionStatus.FAILED -> "فشل التنفيذ: ${result.code} • ${result.message}"
+                    ActionStatus.PERMISSION_REQUIRED -> "الصلاحية مطلوبة: ${result.code} • ${result.message}"
+                    ActionStatus.CONFIRMATION_REQUIRED -> "الأمر يحتاج تأكيداً إضافياً: ${result.code}"
                 }
-            } else {
-                try {
-                    details.third?.let { startActivity(it) }
-                } catch (error: Exception) {
-                    Toast.makeText(this, "تعذر فتح الصفحة: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                if (result.status == ActionStatus.PERMISSION_REQUIRED) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("خاص تفعيل صلاحية التحكم")
+                        .setMessage(result.message)
+                        .setNegativeButton("إغلاق", null)
+                        .setPositiveButton("فتح الإعدادات") { _, _ ->
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        .show()
                 }
             }
         }
-        if (!requiresConfirmation) {
-            executeNow()
-        } else {
+        if (requiresConfirmation) {
             AlertDialog.Builder(this)
                 .setTitle(details.first)
                 .setMessage(details.second + "\n\nواش تأكد تنفيذ الأمر؟")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("تأكيد") { _, _ -> executeNow() }
                 .show()
+        } else {
+            executeNow()
         }
     }
 
