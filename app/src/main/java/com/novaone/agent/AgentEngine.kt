@@ -71,7 +71,19 @@ object AgentEngine {
             q.contains("انقر على ") -> q.substringAfter("انقر على ").trim()
             else -> ""
         }
+        val launchTarget = when {
+            q.contains("افتح تطبيق ") -> q.substringAfter("افتح تطبيق ").trim()
+            q.contains("شغل تطبيق ") -> q.substringAfter("شغل تطبيق ").trim()
+            else -> ""
+        }
+        val typeText = when {
+            q.contains("اكتب في الحقل ") -> q.substringAfter("اكتب في الحقل ").trim()
+            q.contains("كتب في الحقل ") -> q.substringAfter("كتب في الحقل ").trim()
+            else -> ""
+        }
         val action = when {
+            launchTarget.isNotBlank() -> "launch:$launchTarget"
+            typeText.isNotBlank() -> "type:$typeText"
             tapTarget.isNotBlank() -> "tap:$tapTarget"
             hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "wifi"
             hasAny(q, listOf("بلوتوث", "bluetooth")) -> "bluetooth"
@@ -83,12 +95,17 @@ object AgentEngine {
             hasAny(q, listOf("الاعدادات السريعة", "لوحة الاختصارات")) -> "quick_settings"
             hasAny(q, listOf("مرر للاعلى", "سكرول للاعلى", "scroll up")) -> "scroll_up"
             hasAny(q, listOf("مرر للاسفل", "سكرول للاسفل", "scroll down")) -> "scroll_down"
+            hasAny(q, listOf("التطبيقات المفتوحة", "قائمة التطبيقات")) -> "recents"
+            hasAny(q, listOf("قفل الهاتف", "قفل الشاشة")) -> "lock_screen"
+            hasAny(q, listOf("قائمة الطاقة", "قائمة التشغيل")) -> "power_dialog"
             else -> null
         }
         val response = when {
-            action?.startsWith("launch:") == true -> "غادي نقلب على التطبيق بالاسم ونفتحو.\n\nخاص تفعيل إمكانية الوصول، وقد يطلب Android صلاحيات إضافية حسب التطبيق."\n            action?.startsWith("type:") == true -> "غادي نكتب النص اللي عطيتيني فالحقل النشيط فقط، بعد التأكيد."\n            action?.startsWith("tap:") == true -> "غادي نحاول نضغط على العنصر اللي سميتي. خاص تفعيل إمكانية الوصول والتأكيد قبل التنفيذ."
+            action?.startsWith("launch:") == true -> "غادي نقلب على التطبيق بالاسم ونفتحو بعد التأكيد."
+            action?.startsWith("type:") == true -> "غادي نكتب النص فالحقل النشيط فقط، بعد التأكيد."
+            action?.startsWith("tap:") == true -> "غادي نحاول نضغط على العنصر اللي سميتي بعد التأكيد."
             action == "wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
-            action == "bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
+            action == "bluetooth" -> "غادي نفتح إعدادات Bluetooth. التغيير كيبقى بيدك."
             action == "camera" -> "غادي نفتح تطبيق الكاميرا بلا تصوير تلقائي."
             action == "settings" -> "غادي نفتح إعدادات الهاتف."
             action == "back" -> "غادي نرجع للشاشة السابقة."
@@ -97,7 +114,10 @@ object AgentEngine {
             action == "quick_settings" -> "غادي نفتح الإعدادات السريعة."
             action == "scroll_up" -> "غادي نمرر الشاشة للأعلى."
             action == "scroll_down" -> "غادي نمرر الشاشة للأسفل."
-            else -> "أنا وكيل الهاتف. نقدر نفتح التطبيقات بالاسم، وننفذ الرجوع والرئيسية والتطبيقات المفتوحة والإشعارات والإعدادات السريعة والتمرير والضغط على عنصر ظاهر والكتابة فالحقل النشيط بعد تفعيل إمكانية الوصول. الأوامر الحساسة كتبقى بتأكيدك."
+            action == "recents" -> "غادي نعرض التطبيقات المفتوحة مؤخراً."
+            action == "lock_screen" -> "غادي نقفل الشاشة بعد التأكيد."
+            action == "power_dialog" -> "غادي نعرض قائمة الطاقة فقط."
+            else -> "أنا وكيل الهاتف. نقدر نفتح التطبيقات بالاسم، وننفذ الرجوع والرئيسية والتطبيقات المفتوحة والإشعارات والإعدادات السريعة والتمرير والضغط على عنصر ظاهر والكتابة فالحقل النشيط بعد تفعيل إمكانية الوصول. الأوامر كتحتاج تأكيدك."
         }
         return AgentReply(AgentId.DEVICE, response, action)
     }
