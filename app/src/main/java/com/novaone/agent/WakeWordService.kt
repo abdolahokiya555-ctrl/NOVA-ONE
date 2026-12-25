@@ -64,6 +64,8 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                getSharedPreferences("nova_voice_settings", MODE_PRIVATE)
+                    .edit().putBoolean("wake_enabled", false).apply()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -307,12 +309,14 @@ class WakeWordService : Service() {
     override fun onDestroy() {
         running.set(false)
         runCatching { recorder?.stop() }
+        runCatching { worker?.join(1200) }
         recorder?.release()
         recorder = null
-        runCatching { activeStream?.release() }
         activeStream = null
-        runCatching { spotter?.release() }
-        spotter = null
+        if (worker?.isAlive != true) {
+            runCatching { spotter?.release() }
+            spotter = null
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
