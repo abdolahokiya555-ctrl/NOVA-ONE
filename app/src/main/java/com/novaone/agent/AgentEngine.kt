@@ -60,7 +60,7 @@ object AgentEngine {
             "افتح الواي فاي", "افتح البلوتوث", "رجع", "للخلف", "back", "home",
             "الشاشة الرئيسية", "للشاشة الرئيسية", "الرئيسية", "رجعني", "سير للرئيسية", "مشي للرئيسية", "الاشعارات", "الاعدادات السريعة", "لوحة الاختصارات",
             "الاختصارات السريعة", "quick settings", "quick_settings", "settings",
-            "مرر للاعلى", "مرر للاسفل", "سكرول", "ضغط على", "انقر على", "افتح تطبيق", "شغل تطبيق", "افتح يوتيوب", "افتح واتساب", "افتح تيليجرام", "افتح كروم", "شغل يوتيوب", "سير ليوتيوب", "مشي ليوتيوب", "كتب في", "اكتب في", "التطبيقات المفتوحة", "قائمة التطبيقات", "قفل الهاتف", "قفل الشاشة", "قائمة الطاقة")) || (q.startsWith("افتح ") && !hasAny(q, listOf("موقع", "website", "صفحة ويب", "الرابط", "bluetooth", "بلوتوث"))) || q.startsWith("شغل ") || q.startsWith("سير ل") || q.startsWith("مشي ل") -> AgentId.DEVICE
+            "مرر للاعلى", "مرر للاسفل", "سكرول", "ضغط على", "انقر على", "افتح تطبيق", "شغل تطبيق", "دخل للتطبيق", "دخل لتطبيق", "دخل لانستغرام", "دخل لتيكتوك", "افتح يوتيوب", "افتح واتساب", "افتح تيليجرام", "افتح كروم", "شغل يوتيوب", "سير ليوتيوب", "مشي ليوتيوب", "كتب في", "اكتب في", "التطبيقات المفتوحة", "قائمة التطبيقات", "قفل الهاتف", "قفل الشاشة", "قائمة الطاقة")) || (q.startsWith("افتح ") && !hasAny(q, listOf("موقع", "website", "صفحة ويب", "الرابط", "bluetooth", "بلوتوث"))) || q.startsWith("شغل ") || q.startsWith("سير ل") || q.startsWith("مشي ل") -> AgentId.DEVICE
         hasAny(q, listOf("تصفح", "المتصفح", "موقع", "مواقع", "website", "browser", "browse", "افتح موقع", "ابحث في الانترنت")) -> AgentId.BROWSER
         hasAny(q, listOf("نفذ المهمة", "نفذ المهام", "نفذ ليا", "أتمتة", "automation", "خطوات تلقائية", "دير هاد المهمة")) -> AgentId.AUTOMATION
         hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
@@ -90,6 +90,9 @@ object AgentEngine {
         val launchTarget = when {
             q.contains("افتح تطبيق ") -> q.substringAfter("افتح تطبيق ").trim()
             q.contains("شغل تطبيق ") -> q.substringAfter("شغل تطبيق ").trim()
+            q.startsWith("دخل للتطبيق ") -> q.removePrefix("دخل للتطبيق ").trim()
+            q.startsWith("دخل لتطبيق ") -> q.removePrefix("دخل لتطبيق ").trim()
+            q.startsWith("دخل ل") -> q.removePrefix("دخل ل").trim()
             q.startsWith("افتح ") && !hasAny(q, listOf("اعدادات", "واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "الكاميرا", "camera", "الاشعارات", "notifications", "الرئيسية", "الاختصارات السريعة", "لوحة الاختصارات", "quick settings", "quick_settings")) -> q.removePrefix("افتح ").trim()
             q.startsWith("شغل ") && !hasAny(q, listOf("الكاميرا", "camera", "الاعدادات", "واي فاي", "wifi", "wi-fi", "بلوتوث", "الاشعارات", "الرئيسية")) -> q.removePrefix("شغل ").trim()
             q.startsWith("سير ل") && !hasAny(q, listOf("الرئيسية", "لرئيسية", "الاعدادات", "واي فاي", "wifi", "بلوتوث")) -> q.removePrefix("سير ل").trim()
