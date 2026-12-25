@@ -1,0 +1,186 @@
+package com.novaone.agent
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+/**
+ * In-chat federated video discovery. Google Video Search indexes public results
+ * from multiple providers; playback is embedded only where the provider permits it.
+ */
+class VideoSearchPanel(context: Context) : LinearLayout(context) {
+    private val dark = 0xFF101B2D.toInt()
+    private val white = 0xFFF7F9FF.toInt()
+    private val accent = 0xFF8DE8D4.toInt()
+    private val muted = 0xFFB2BED2.toInt()
+    private val queryInput = EditText(context)
+    private val browser = WebView(context)
+    private var activeQuery = ""
+
+    init {
+        orientation = VERTICAL
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+        background = rounded(0xFF17263B.toInt(), 18)
+
+        addView(TextView(context).apply {
+            text = "بحث الفيديو الذكي"
+            textSize = 15f
+            setTextColor(accent)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+
+        val searchRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        queryInput.apply {
+            hint = "قلب على فيلم، شرح، مقطع..."
+            textSize = 14f
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+            background = rounded(0xFF263A54.toInt(), 13)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setOnEditorActionListener { _, _, _ ->
+                search(text.toString(), "all")
+                true
+            }
+        }
+        val go = Button(context).apply {
+            text = "بحث"
+            textSize = 12f
+            setTextColor(dark)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(accent, 13)
+            setOnClickListener { search(queryInput.text.toString(), "all") }
+        }
+        searchRow.addView(queryInput, LayoutParams(0, dp(46), 1f))
+        searchRow.addView(go, LayoutParams(dp(65), dp(46)).apply { marginStart = dp(6) })
+        addView(searchRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        val sources = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val chips = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf(
+            "الكل" to "all",
+            "YouTube" to "youtube.com",
+            "TikTok" to "tiktok.com",
+            "Instagram" to "instagram.com",
+            "Netflix" to "netflix.com",
+            "Facebook" to "facebook.com",
+            "Vimeo" to "vimeo.com"
+        ).forEach { (label, source) ->
+            chips.addView(Button(context).apply {
+                text = label
+                textSize = 10f
+                minHeight = dp(36)
+                setPadding(dp(8), 0, dp(8), 0)
+                setTextColor(white)
+                background = rounded(0xFF2A3C56.toInt(), 18)
+                setOnClickListener { search(queryInput.text.toString().ifBlank { activeQuery }, source) }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(5) })
+        }
+        sources.addView(chips)
+        addView(sources, LayoutParams(LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(6) })
+
+        browser.apply {
+            setBackgroundColor(dark)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.safeBrowsingEnabled = true
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url
+                    val host = url.host.orEmpty().lowercase()
+                    if (host == "youtu.be" || host.endsWith("youtube.com")) {
+                        val videoId = when {
+                            host == "youtu.be" -> url.lastPathSegment
+                            url.path == "/watch" -> url.getQueryParameter("v")
+                            url.path?.startsWith("/shorts/") == true -> url.pathSegments.getOrNull(1)
+                            url.path?.startsWith("/embed/") == true -> url.pathSegments.getOrNull(1)
+                            else -> null
+                        }
+                        if (!videoId.isNullOrBlank() && videoId.matches(Regex("[A-Za-z0-9_-]{6,20}"))) {
+                            view.loadUrl("https://www.youtube-nocookie.com/embed/$videoId?autoplay=0&rel=0")
+                            return true
+                        }
+                    }
+                    if (host == "netflix.com" || host.endsWith(".netflix.com")) {
+                        Toast.makeText(context, "Netflix كيتطلب التطبيق أو المتصفح الرسمي والاشتراك ديالك.", Toast.LENGTH_LONG).show()
+                    }
+                    return false
+                }
+            }
+        }
+        addView(browser, LayoutParams(LayoutParams.MATCH_PARENT, dp(360)).apply { topMargin = dp(7) })
+        addView(TextView(context).apply {
+            text = "النتائج من فهرسة الويب العامة. تشغيل Netflix والمحتوى المحمي كيبقى عبر التطبيق الرسمي؛ بعض المواقع كتمنع العرض المضمّن."
+            textSize = 10f
+            setTextColor(muted)
+            setPadding(dp(3), dp(6), dp(3), 0)
+        })
+    }
+
+    fun search(query: String, source: String = "all") {
+        val clean = query.trim()
+        if (clean.isBlank()) {
+            Toast.makeText(context, "كتب موضوع البحث أولاً.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        activeQuery = clean
+        queryInput.setText(clean)
+        val scoped = if (source == "all") clean else "$clean site:$source"
+        val encoded = URLEncoder.encode(scoped, StandardCharsets.UTF_8.name())
+        browser.loadUrl("https://www.google.com/search?tbm=vid&igu=1&q=$encoded")
+        if (visibility != View.VISIBLE) visibility = View.VISIBLE
+    }
+
+    fun openCurrentExternally() {
+        val url = browser.url ?: return
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        fun extractQuery(message: String): String? {
+            val text = message.trim()
+            val patterns = listOf(
+                Regex("^(?:بحث فيديو|قلب على فيديو|قلب ليا على فيديو|بحث عن فيديو|بحث على فيديو|قلب على مقاطع|وريني فيديوهات)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE),
+                Regex("^(?:video search|search videos|find videos)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE)
+            )
+            for (pattern in patterns) {
+                if (pattern.containsMatchIn(text)) return text.replaceFirst(pattern, "").trim().ifBlank { "أبرز الفيديوهات الرائجة" }
+            }
+            return null
+        }
+    }
+}
