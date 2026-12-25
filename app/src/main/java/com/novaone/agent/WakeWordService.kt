@@ -311,7 +311,7 @@ class WakeWordService : Service() {
             .setContentText(message)
             .setContentIntent(pending)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "إيقاف الاستماع", stopPending).build())
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "إيقاف الاستماع", stopPending).build())
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
