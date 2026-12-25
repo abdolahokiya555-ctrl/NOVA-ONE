@@ -361,7 +361,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
-        val minTotalRam = 4L * 1024L * 1024L * 1024L
+        val minTotalRam = 3L * 1024L * 1024L * 1024L
         val minAvailableRam = 1200L * 1024L * 1024L
         check(memory.totalMem >= minTotalRam) {
             "هاد الهاتف عندو ذاكرة إجمالية أقل من الحد المحافظ لتشغيل Gemma 1B. النموذج بقى مخزّن، ولكن ما شغلتوش باش نتفاداو توقف التطبيق."
@@ -392,7 +392,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addMessage(sender: String, message: String) {
         val isUser = sender == "أنت"
         val bubble = TextView(this).apply {
-            text = "$sender\\n$message"
+            text = "$sender\n$message"
             textSize = 14f
             textDirection = View.TEXT_DIRECTION_RTL
             gravity = Gravity.START
