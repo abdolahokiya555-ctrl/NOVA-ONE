@@ -365,7 +365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val field = EditText(this).apply {
             hint = "Gemini API key"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            singleLine = true
+            isSingleLine = true
             setTextColor(white)
             setHintTextColor(muted)
         }
