@@ -496,7 +496,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val searchMode = VideoSearchPanel.extractMode(message)
             videoSearchPanel.search(videoQuery, mode = searchMode)
             val modeLabel = when (searchMode) { "web" -> "الويب"; "images" -> "الصور"; "news" -> "الأخبار"; else -> "الفيديوهات" }
-            addMessage("NOVA • Smart Search", "كنقلب على $modeLabel المتعلقة بـ: $videoQuery. تقدر تبدل المصدر بين الكل وYouTube وTikTok وInstagram وNetflix وغيرها، والنتائج كتظهر داخل واجهة المحادثة.")
+            addMessage("NOVA • Smart Search", "كنقلب على $modeLabel المتعلقة بـ: $videoQuery. تقدر تبدل محرك البحث بين Google وBing وDuckDuckGo، وتفلتر النتائج حسب YouTube وTikTok وInstagram وNetflix وغيرها. النتائج كتظهر داخل واجهة المحادثة.")
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             return
         }
