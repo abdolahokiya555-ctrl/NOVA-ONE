@@ -829,19 +829,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun performLocalAction(action: String?) {
         if (action == null) return
-        val isAccessibilityAction = action in setOf("back", "home", "notifications", "quick_settings", "scroll_up", "scroll_down") || action.startsWith("tap:")
+        val isAccessibilityAction = action in setOf("back", "home", "recents", "notifications", "quick_settings", "power_dialog", "lock_screen", "scroll_up", "scroll_down") || action.startsWith("tap:") || action.startsWith("type:") || action.startsWith("launch:")
         val details = when (action) {
             "wifi" -> Triple("فتح إعدادات Wi-Fi", "غادي يفتح إعدادات الشبكة فقط. اختيار الشبكة أو إدخال كلمة السر كيبقى بيدك.", Intent(Settings.ACTION_WIFI_SETTINGS))
             "bluetooth" -> Triple("فتح إعدادات Bluetooth", "غادي يفتح صفحة Bluetooth. التغيير كيبقى بيدك.", Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             "settings" -> Triple("فتح إعدادات الهاتف", "غادي يفتح إعدادات Android العامة بلا تغيير أي خيار.", Intent(Settings.ACTION_SETTINGS))
             "camera" -> Triple("فتح الكاميرا", "غادي نفتح تطبيق الكاميرا بلا التقاط صورة تلقائياً.", Intent("android.media.action.IMAGE_CAPTURE"))
-            "back" -> Triple("الرجوع", "غادي ينفذ أمر الرجوع للشاشة السابقة.", null)
+            "back" -> Triple("الرجوع", "غادي ينفذ أمر الرجوع للشاشة السابقة.", null)\n            "recents" -> Triple("التطبيقات المفتوحة", "غادي يعرض التطبيقات المفتوحة مؤخراً.", null)\n            "power_dialog" -> Triple("قائمة الطاقة", "غادي يعرض قائمة الطاقة فقط، ولن يختار إيقاف الهاتف أو إعادة تشغيله.", null)\n            "lock_screen" -> Triple("قفل الشاشة", "غادي يقفل الشاشة بعد التأكيد.", null)
             "home" -> Triple("الشاشة الرئيسية", "غادي يرجع للشاشة الرئيسية.", null)
             "notifications" -> Triple("الإشعارات", "غادي يفتح لوحة الإشعارات.", null)
             "quick_settings" -> Triple("الإعدادات السريعة", "غادي يفتح لوحة الإعدادات السريعة.", null)
             "scroll_up" -> Triple("التمرير للأعلى", "غادي يمرر الشاشة الحالية للأعلى.", null)
             "scroll_down" -> Triple("التمرير للأسفل", "غادي يمرر الشاشة الحالية للأسفل.", null)
-            else -> if (action.startsWith("tap:")) Triple("الضغط على عنصر", "غادي يحاول يضغط على العنصر الظاهر: ${action.removePrefix("tap:")}", null) else return
+            else -> when {\n                action.startsWith("tap:") -> Triple("الضغط على عنصر", "غادي يحاول يضغط على العنصر الظاهر: ${action.removePrefix("tap:")}", null)\n                action.startsWith("type:") -> Triple("كتابة نص", "غادي يكتب النص فالحقل النشيط فقط:\\n${action.removePrefix("type:")}", null)\n                action.startsWith("launch:") -> Triple("فتح تطبيق", "غادي يبحث على التطبيق: ${action.removePrefix("launch:")} ويفتحه.", null)\n                else -> return\n            }
         }
         AlertDialog.Builder(this)
             .setTitle(details.first)
