@@ -124,12 +124,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dispatchInitialCommand(intent)
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        dispatchInitialCommand(intent)
-    }
-
     private fun dispatchInitialCommand(source: Intent?) {
         val command = source?.getStringExtra("nova_initial_command")?.trim().orEmpty()
         if (command.isBlank()) return
@@ -1020,6 +1014,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setIntent(intent)
         if (intent.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
         if (intent.getBooleanExtra("nova_start_voice", false)) window.decorView.post { startVoiceRecognition() }
+        dispatchInitialCommand(intent)
     }
 
     private fun updateAiControls() {
