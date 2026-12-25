@@ -64,5 +64,35 @@ class AgentEngineTest {
         assertEquals("scroll_down", AgentEngine.reply("مرر للأسفل").action)
         assertEquals("notifications", AgentEngine.reply("افتح الإشعارات").action)
         assertEquals("quick_settings", AgentEngine.reply("افتح الإعدادات السريعة").action)
+        assertEquals("quick_settings", AgentEngine.reply("افتح لوحة الاختصارات").action)
+        assertEquals("settings", AgentEngine.reply("افتح إعدادات الهاتف").action)
+    }
+
+    @Test
+    fun specificQuickSettingsCommandWinsOverGenericSettingsKeyword() {
+        val requests = listOf(
+            "افتح الإعدادات السريعة",
+            "افتح لوحة الاختصارات",
+            "الاختصارات السريعة"
+        )
+        requests.forEach { request ->
+            assertEquals(request, "quick_settings", AgentEngine.reply(request).action)
+        }
+        assertEquals("settings", AgentEngine.reply("افتح الإعدادات").action)
+    }
+
+    @Test
+    fun deviceActionsRemainExplicitAndAllowlisted() {
+        val expected = mapOf(
+            "افتح Wi-Fi" to "wifi",
+            "افتح Bluetooth" to "bluetooth",
+            "افتح الكاميرا" to "camera",
+            "افتح الإشعارات" to "notifications",
+            "رجع للخلف" to "back",
+            "اذهب للشاشة الرئيسية" to "home"
+        )
+        expected.forEach { (request, action) ->
+            assertEquals(request, action, AgentEngine.reply(request).action)
+        }
     }
 }
