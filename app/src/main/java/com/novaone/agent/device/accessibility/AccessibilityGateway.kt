@@ -29,4 +29,5 @@ data class AccessibilityOperationResult(
 interface AccessibilityGateway {
     fun isServiceEnabled(): Boolean
     suspend fun execute(command: AccessibilityCommand): AccessibilityOperationResult
+    suspend fun awaitForegroundPackage(packageName: String, timeoutMs: Long = 2500L): AccessibilityOperationResult
 }
