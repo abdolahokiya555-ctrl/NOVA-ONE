@@ -10,6 +10,7 @@ NOVA-ONE is an Android-first assistant built with Kotlin. The active development
 - Agent-specific system instructions for General, Developer, Study, Planner, Writer, and Device roles.
 - Optional multi-turn context: off by default. If explicitly enabled in cloud settings, only the latest eight chat entries are included with the current request.
 - Clear errors for missing/invalid keys, HTTP failures, quota limits, and empty model responses.
+- If a cloud request fails and the local Gemma model is already active, NOVA automatically retries the same request locally. If both providers fail, the app reports both errors.
 - The original local Gemma/LiteRT-LM route remains available as a separate option.
 
 ### Connect Gemini
