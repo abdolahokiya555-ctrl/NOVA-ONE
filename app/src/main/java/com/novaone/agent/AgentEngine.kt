@@ -42,7 +42,6 @@ object AgentEngine {
         .replace('أ', 'ا')
         .replace('إ', 'ا')
         .replace('آ', 'ا')
-        .replace('ى', 'ي')
         .replace(Regex("\\s+"), " ")
         .trim()
 
