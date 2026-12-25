@@ -60,8 +60,11 @@ object PostconditionVerifier {
         }
         val actual = after?.focusedEditableText
         val previous = before.focusedEditableText
-        val sameFocusedField = before.focusedEditableIdentity != null &&
-            before.focusedEditableIdentity == after?.focusedEditableIdentity
+        val sameFocusedField = after != null &&
+            before.windowId == after.windowId &&
+            before.packageName.equals(after.packageName, ignoreCase = true) &&
+            before.focusedEditableIdentity != null &&
+            before.focusedEditableIdentity == after.focusedEditableIdentity
         val verified = sameFocusedField && actual != null &&
             actual == expectedText && actual != previous
         return if (verified) {
