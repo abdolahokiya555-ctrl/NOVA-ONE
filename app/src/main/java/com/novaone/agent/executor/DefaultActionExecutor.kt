@@ -122,7 +122,8 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
             android.provider.Settings.ACTION_WIFI_SETTINGS,
             android.provider.Settings.ACTION_BLUETOOTH_SETTINGS,
             android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+            android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            android.media.action.IMAGE_CAPTURE
         )
         if (action !in allowed) {
             return@withContext result(command, ActionStatus.FAILED, "SYSTEM_PAGE_NOT_ALLOWED",
