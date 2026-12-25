@@ -49,7 +49,7 @@ object AgentEngine {
     private fun hasAny(q: String, terms: List<String>): Boolean = terms.any(q::contains)
 
     private fun detectAgent(q: String): AgentId = when {
-        hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth",
+        hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "اضغط على",
             "اعدادات الهاتف", "اعدادات", "الكاميرا", "camera", "افتح الكاميرا",
             "افتح الواي فاي", "افتح البلوتوث", "رجع", "للخلف", "back", "home",
             "الشاشة الرئيسية", "الاشعارات", "الاشعارات", "الاعدادات السريعة",
@@ -67,9 +67,9 @@ object AgentEngine {
 
     private fun deviceReply(q: String): AgentReply {
         val tapTarget = when {
+            q.contains("اضغط على ") -> q.substringAfter("اضغط على ").trim()
             q.contains("ضغط على ") -> q.substringAfter("ضغط على ").trim()
             q.contains("انقر على ") -> q.substringAfter("انقر على ").trim()
-            q.contains("اضغط على ") -> q.substringAfter("اضغط على ").trim()
             else -> ""
         }
         val launchTarget = when {
