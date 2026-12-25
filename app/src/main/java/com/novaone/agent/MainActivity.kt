@@ -121,6 +121,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 restoringHistory = false
             }
         }
+        dispatchInitialCommand(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchInitialCommand(intent)
+    }
+
+    private fun dispatchInitialCommand(source: Intent?) {
+        val command = source?.getStringExtra("nova_initial_command")?.trim().orEmpty()
+        if (command.isBlank()) return
+        source?.removeExtra("nova_initial_command")
+        window.decorView.post {
+            if (!isFinishing && ::input.isInitialized) {
+                input.setText(command)
+                sendMessage()
+            }
+        }
     }
 
     private fun buildInterface() {
