@@ -1,22 +1,26 @@
 package com.novaone.agent.executor
 
-/**
- * Parsed, validated command envelope. params are strings in schema v1 to keep
- * tool arguments deterministic until typed parameter objects are introduced.
- */
+enum class NovaAction { OPEN_APP, ACCESSIBILITY_TAP, ACCESSIBILITY_TYPE, ACCESSIBILITY_SCROLL_FORWARD, ACCESSIBILITY_SCROLL_BACKWARD, GLOBAL_BACK, GLOBAL_HOME, GLOBAL_RECENTS, GLOBAL_NOTIFICATIONS, GLOBAL_QUICK_SETTINGS }
+
 data class NovaCommand(
+    val commandId: String,
     val intent: String,
-    val action: String,
+    val action: NovaAction,
     val params: Map<String, String>,
     val requiresConfirmation: Boolean,
-    val fallback: String?
-)
+    val fallback: String? = null
+) {
+    init {
+        require(commandId.isNotBlank()) { "commandId must not be blank" }
+        require(intent.isNotBlank()) { "intent must not be blank" }
+        require(params.keys.none(String::isBlank)) { "parameter keys must not be blank" }
+    }
+}
 
-enum class ActionStatus {
-    SUCCEEDED,
-    PARTIAL,
-    FAILED,
-    PERMISSION_REQUIRED
+enum class ActionStatus { VERIFIED_SUCCESS, UNVERIFIED, FAILED, PERMISSION_REQUIRED }
+
+data class ActionFailure(val code: String, val message: String, val recoverable: Boolean, val timestamp: Long) {
+    init { require(code.isNotBlank()); require(message.isNotBlank()); require(timestamp > 0L) }
 }
 
 data class ActionResult(
@@ -24,20 +28,19 @@ data class ActionResult(
     val status: ActionStatus,
     val code: String,
     val message: String,
-    val startedAtEpochMs: Long,
-    val finishedAtEpochMs: Long,
+    val recoverable: Boolean,
+    val timestamp: Long,
     val evidence: Map<String, String> = emptyMap()
 ) {
     init {
-        require(commandId.isNotBlank()) { "commandId must not be blank" }
-        require(code.isNotBlank()) { "code must not be blank" }
-        require(message.isNotBlank()) { "message must not be blank" }
-        require(finishedAtEpochMs >= startedAtEpochMs) {
-            "finishedAtEpochMs must be >= startedAtEpochMs"
+        require(commandId.isNotBlank())
+        require(code.isNotBlank())
+        require(message.isNotBlank())
+        require(timestamp > 0L)
+        require(status != ActionStatus.VERIFIED_SUCCESS || evidence.isNotEmpty()) {
+            "Verified success must include evidence"
         }
     }
 }
 
-interface ActionExecutor {
-    suspend fun execute(command: NovaCommand): ActionResult
-}
+interface ActionExecutor { suspend fun execute(command: NovaCommand): ActionResult }
