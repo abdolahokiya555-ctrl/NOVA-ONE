@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: nova-one-standalone-avatar-build
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
