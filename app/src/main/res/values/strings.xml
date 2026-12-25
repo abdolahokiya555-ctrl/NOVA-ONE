@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NOVA-ONE</string>
+    <string name="app_name">NOVA-ONE مستقل</string>
     <string name="accessibility_description">خدمة اختيارية لقراءة عناصر الشاشة وتنفيذ أوامر يوافق عليها المستخدم. لا تعمل إلا بعد تفعيلها يدوياً من إعدادات أندرويد.</string>
 </resources>
