@@ -69,6 +69,7 @@ object AgentEngine {
         val tapTarget = when {
             q.contains("ضغط على ") -> q.substringAfter("ضغط على ").trim()
             q.contains("انقر على ") -> q.substringAfter("انقر على ").trim()
+            q.contains("اضغط على ") -> q.substringAfter("اضغط على ").trim()
             else -> ""
         }
         val launchTarget = when {
@@ -79,6 +80,8 @@ object AgentEngine {
         val typeText = when {
             q.contains("اكتب في الحقل ") -> q.substringAfter("اكتب في الحقل ").trim()
             q.contains("كتب في الحقل ") -> q.substringAfter("كتب في الحقل ").trim()
+            q.contains("كتب في ") -> q.substringAfter("كتب في ").trim()
+            q.contains("اكتب ") -> q.substringAfter("اكتب ").trim()
             else -> ""
         }
         val action = when {
