@@ -97,6 +97,13 @@ class AgentEngineTest {
     }
 
     @Test
+    fun genericInstalledAppLaunchSupportsDarijaEnterCommands() {
+        assertEquals("launch:يوتيوب", AgentEngine.reply("دخل ليوتيوب").action)
+        assertEquals("launch:Instagram", AgentEngine.reply("دخل للتطبيق Instagram").action)
+        assertEquals("launch:Netflix", AgentEngine.reply("دخل لتطبيق Netflix").action)
+    }
+
+    @Test
     fun specificQuickSettingsCommandWinsOverGenericSettingsKeyword() {
         val requests = listOf(
             "افتح الإعدادات السريعة",
