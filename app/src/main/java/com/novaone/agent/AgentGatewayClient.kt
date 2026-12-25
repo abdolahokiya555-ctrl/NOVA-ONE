@@ -26,6 +26,7 @@ class AgentGatewayClient(private val context: Context) {
         require(assistant.matches(Regex("[A-Za-z0-9_.-]{1,80}"))) { "معرّف الوكيل غير صالح." }
         if (token.isNotBlank()) tokenVault.save(token.trim())
         require(tokenVault.hasToken()) { "خاص رمز مصادقة السيرفر." }
+        if (baseUrl() != normalized || assistantId() != assistant) prefs.edit().remove("thread_id").apply()
         prefs.edit().putString("base_url", normalized).putString("assistant_id", assistant).apply()
     }
 
