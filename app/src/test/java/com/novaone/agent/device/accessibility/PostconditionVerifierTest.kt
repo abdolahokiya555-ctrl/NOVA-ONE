@@ -55,6 +55,9 @@ class PostconditionVerifierTest {
         assertTrue(PostconditionVerifier.verifyClick(
             snapshot(windowId = 1), snapshot(windowId = 2)
         ).verified)
+        assertTrue(PostconditionVerifier.verifyClick(
+            snapshot(fingerprint = "before"), snapshot(fingerprint = "after")
+        ).verified)
         assertFalse(PostconditionVerifier.verifyClick(
             snapshot(target = targetBefore), snapshot(target = targetBefore)
         ).verified)
