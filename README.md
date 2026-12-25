@@ -8,6 +8,7 @@ NOVA-ONE is an Android-first assistant built with Kotlin. The active development
 - API key entry inside the app; key encrypted at rest using Android Keystore (AES-GCM).
 - Cloud requests are sent only when the user submits a chat message. No microphone audio is uploaded by this cloud chat client.
 - Agent-specific system instructions for General, Developer, Study, Planner, Writer, and Device roles.
+- Optional multi-turn context: off by default. If explicitly enabled in cloud settings, only the latest eight chat entries are included with the current request.
 - Clear errors for missing/invalid keys, HTTP failures, quota limits, and empty model responses.
 - The original local Gemma/LiteRT-LM route remains available as a separate option.
 
@@ -39,7 +40,7 @@ The original Gemma 3 1B IT int4 LiteRT-LM model can still be downloaded separate
 - Agent roles are prompt configurations for one selected model, not separate independent AI models.
 - Phone actions remain limited to explicit Android intents such as opening Wi-Fi settings, Bluetooth settings, general settings, and camera.
 - The Accessibility Service is passive only. It does not tap, type, read passwords, or navigate through other apps.
-- Conversation history stays in app storage. Cloud chat messages are sent to Google only when the user submits them and a Gemini key is configured.
+- Conversation history stays in app storage by default. Cloud requests send only the current message unless the user explicitly enables **share last 8 messages** in the Gemini settings. The setting is off by default and can be switched off again at any time.
 
 ## Build
 
