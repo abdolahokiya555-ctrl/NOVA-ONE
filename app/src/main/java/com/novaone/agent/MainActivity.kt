@@ -148,7 +148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener {
                     selectedAgent = agent
                     refreshAgentChips()
-                    agentStatus.text = "\${agent.title} • \${agent.subtitle}"
+                    agentStatus.text = "${agent.title} • ${agent.subtitle}"
                 }
                 tag = agent.name
             }
@@ -256,7 +256,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AgentReply(AgentId.GENERAL, "تاريخ اليوم هو " + SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date()))
             else -> AgentEngine.reply(message, selectedAgent)
         }
-        agentStatus.text = "\${reply.agent.title} • \${reply.agent.subtitle}"
+        agentStatus.text = "${reply.agent.title} • ${reply.agent.subtitle}"
         addMessage(reply.agent.title, reply.text)
         performLocalAction(reply.action)
         speak(reply.text)
@@ -277,7 +277,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addMessage(sender: String, message: String) {
         val isUser = sender == "أنت"
         val bubble = TextView(this).apply {
-            text = "\$sender\\n\$message"
+            text = "$sender\\n$message"
             textSize = 14f
             textDirection = View.TEXT_DIRECTION_RTL
             gravity = Gravity.START
