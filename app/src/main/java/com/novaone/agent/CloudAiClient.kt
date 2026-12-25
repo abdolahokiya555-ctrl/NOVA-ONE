@@ -23,7 +23,7 @@ class CloudAiClient(private val context: Context) {
 
     fun clearApiKey() = ApiKeyVault(context).clear()
 
-    fun reply(prompt: String, agent: AgentId): String {
+    fun reply(prompt: String, agent: AgentId, history: List<ChatEntry> = emptyList()): String {
         val key = ApiKeyVault(context).read()
             ?: throw IllegalStateException("خاصك تدخل Gemini API key من إعدادات NOVA أولاً.")
 
@@ -36,14 +36,30 @@ class CloudAiClient(private val context: Context) {
             AgentId.AUTO, AgentId.GENERAL -> "أنت NOVA، مساعد عربي يفهم الدارجة المغربية."
         }
 
+        val conversation = JSONArray()
+        history.takeLast(8).forEach { entry ->
+            if (entry.message.isNotBlank()) {
+                conversation.put(JSONObject().apply {
+                    put("role", if (entry.speaker == "أنت") "user" else "model")
+                    put("parts", JSONArray().put(JSONObject().put("text", entry.message)))
+                })
+            }
+        }
+        // Avoid duplicating the current message if it was already persisted.
+        val last = history.lastOrNull()
+        if (last == null || last.speaker != "أنت" || last.message != prompt) {
+            conversation.put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            })
+        }
+
         val body = JSONObject().apply {
             put("systemInstruction", JSONObject().put("parts",
                 JSONArray().put(JSONObject().put("text", role +
-                    " أجب بلغة المستخدم، وكن واضحاً. لا تخترع حقائق أو نتائج تنفيذ."))))
-            put("contents", JSONArray().put(JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-            }))
+                    " أجب بلغة المستخدم، وكن واضحاً. لا تخترع حقائق أو نتائج تنفيذ. " +
+                    "اعتبر رسائل المحادثة السابقة سياقاً فقط، واتبع أحدث طلب للمستخدم."))))
+            put("contents", conversation)
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.6)
                 put("maxOutputTokens", 900)
