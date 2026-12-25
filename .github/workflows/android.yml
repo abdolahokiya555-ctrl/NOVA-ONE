@@ -37,7 +37,14 @@ jobs:
         with:
           gradle-version: "9.6.0"
       - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: gradle --no-daemon testDebugUnitTest --stacktrace
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-ONE-unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
       - name: Build standalone debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload standalone APK
