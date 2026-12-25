@@ -1046,6 +1046,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
     }
 
+    private fun isNovaAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?: return false
+        val expected = android.content.ComponentName(this, NovaAccessibilityService::class.java).flattenToString()
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
     private fun performLocalAction(action: String?, voiceInitiated: Boolean = false) {
         if (action == null) return
         val isAccessibilityAction = action in setOf(
@@ -1078,13 +1085,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             action == "lock_screen" || action == "power_dialog"
         val executeNow = {
             if (isAccessibilityAction) {
-                if (!NovaAccessibilityService.execute(action)) {
+                if (!isNovaAccessibilityEnabled()) {
                     AlertDialog.Builder(this)
                         .setTitle("خاص تفعيل صلاحية التحكم")
                         .setMessage("فعّل خدمة NOVA من إعدادات إمكانية الوصول، ثم أعد الأمر. الخدمة كتستعمل لتنفيذ الأوامر اللي كتأكدها.")
                         .setNegativeButton("إغلاق", null)
                         .setPositiveButton("فتح الإعدادات") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         .show()
+                } else if (!NovaAccessibilityService.execute(action)) {
+                    Toast.makeText(this, "ما تنفذش الأمر: ما لقيتش العنصر أو التطبيق المطلوب، أو النظام رفض العملية.", Toast.LENGTH_LONG).show()
+                    NovaAccessibilityService.setAvatarState("idle")
                 } else {
                     Toast.makeText(this, "NOVA نفذت الأمر.", Toast.LENGTH_SHORT).show()
                 }
