@@ -34,6 +34,7 @@ import com.novaone.agent.device.accessibility.GlobalAccessibilityAction
 import com.novaone.agent.device.accessibility.AccessibilityWindowSnapshot
 import com.novaone.agent.device.accessibility.AccessibilityTargetSnapshot
 import com.novaone.agent.device.accessibility.PostconditionVerifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -305,6 +306,8 @@ class NovaAccessibilityService : AccessibilityService() {
                             "beforePackage" to before.packageName)
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: SecurityException) {
                 operationFailure(
                     AccessibilityVerification.PERMISSION_REQUIRED,
