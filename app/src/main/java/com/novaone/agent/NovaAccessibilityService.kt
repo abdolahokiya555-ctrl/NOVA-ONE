@@ -340,6 +340,8 @@ class NovaAccessibilityService : AccessibilityService() {
         GlobalAccessibilityAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
         GlobalAccessibilityAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         GlobalAccessibilityAction.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        GlobalAccessibilityAction.LOCK_SCREEN -> if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
+        GlobalAccessibilityAction.POWER_DIALOG -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
     }
 
     private fun hasObservableChange(
