@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
@@ -52,10 +54,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var aiButton: Button
     private lateinit var cloudStatus: TextView
     private lateinit var cloudButton: Button
+    private lateinit var profileButton: Button
+    private lateinit var connectionStatus: TextView
+    private lateinit var connectionButton: Button
     private lateinit var wakeButton: Button
     private lateinit var wakeStatus: TextView
     private var wakeRecognizer: SpeechRecognizer? = null
     private val wakePrefs by lazy { getSharedPreferences("nova_voice_settings", Context.MODE_PRIVATE) }
+    private val profilePrefs by lazy { getSharedPreferences("nova_user_profile", Context.MODE_PRIVATE) }
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
@@ -119,6 +125,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 12f
             setTextColor(muted)
         })
+        profileButton = Button(this).apply {
+            text = "👤 " + profilePrefs.getString("name", "الملف الشخصي")
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 14)
+            setOnClickListener { showProfileSettings() }
+        }
         val clear = Button(this).apply {
             text = "مسح"
             textSize = 12f
@@ -127,6 +140,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { confirmClearHistory() }
         }
         top.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(profileButton)
         top.addView(clear)
 
         val statusCard = LinearLayout(this).apply {
@@ -187,8 +201,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(wakeStatus)
         statusCard.addView(wakeButton)
+        connectionStatus = TextView(this).apply {
+            text = "حالة الاتصال: " + if (hasInternetConnection()) "الإنترنت متصل" else "لا يوجد اتصال بالإنترنت"
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(3))
+        }
+        connectionButton = Button(this).apply {
+            text = "اختبار اتصال NOVA بالخادم"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener { testCloudConnection() }
+        }
         statusCard.addView(cloudStatus)
         statusCard.addView(cloudButton)
+        statusCard.addView(connectionStatus)
+        statusCard.addView(connectionButton)
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
 
@@ -368,6 +397,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addMessage(reply.agent.title, answer)
             performLocalAction(reply.action)
             speak(answer)
+        }
+    }
+
+    private fun hasInternetConnection(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun showProfileSettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val name = EditText(this).apply {
+            hint = "اسم المستخدم"
+            setSingleLine(true)
+            setText(profilePrefs.getString("name", ""))
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        val bio = EditText(this).apply {
+            hint = "نبذة قصيرة (اختياري)"
+            setText(profilePrefs.getString("bio", ""))
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        panel.addView(TextView(this).apply {
+            text = "الملف الشخصي كيتحفظ محلياً على هاد الهاتف فقط."
+            textSize = 12f
+            setTextColor(muted)
+        })
+        panel.addView(name)
+        panel.addView(bio)
+        AlertDialog.Builder(this)
+            .setTitle("ملف المستخدم")
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ") { _, _ ->
+                val displayName = name.text.toString().trim().ifBlank { "الملف الشخصي" }
+                profilePrefs.edit().putString("name", displayName).putString("bio", bio.text.toString().trim()).apply()
+                profileButton.text = "👤 $displayName"
+                Toast.makeText(this, "تحفظ الملف الشخصي على الهاتف.", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    private fun testCloudConnection() {
+        if (!hasInternetConnection()) {
+            connectionStatus.text = "حالة الاتصال: الهاتف ما عندوش إنترنت متاح حالياً."
+            connectionStatus.setTextColor(0xFFFFB86B.toInt())
+            return
+        }
+        if (!cloudAi.isConfigured()) {
+            connectionStatus.text = "الإنترنت متصل، ولكن خاص إعداد مفتاح AI Studio."
+            connectionStatus.setTextColor(0xFFFFB86B.toInt())
+            return
+        }
+        connectionButton.isEnabled = false
+        connectionButton.text = "جاري اختبار اتصال الخادم..."
+        connectionStatus.text = "الإنترنت متصل • كنختبر صلاحية الاتصال بـ Google AI Studio..."
+        activityScope.launch {
+            try {
+                val models = withContext(Dispatchers.IO) { cloudAi.listModels() }
+                connectionStatus.text = if (models.isEmpty()) "وصلنا للخادم، ولكن ما تلقاو نماذج متاحة." else
+                    "الاتصال ناجح • ${models.size} نموذج متاح للمفتاح."
+                connectionStatus.setTextColor(accent)
+                updateCloudControls()
+            } catch (error: Exception) {
+                connectionStatus.text = "فشل الاتصال: ${error.message ?: "خطأ غير معروف"}"
+                connectionStatus.setTextColor(0xFFFFB86B.toInt())
+            } finally {
+                connectionButton.isEnabled = true
+                connectionButton.text = "إعادة اختبار الاتصال"
+            }
         }
     }
 
