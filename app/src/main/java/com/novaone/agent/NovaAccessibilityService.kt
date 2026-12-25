@@ -67,7 +67,7 @@ class NovaAccessibilityService : AccessibilityService() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra("nova_start_voice", true)
         }
-        runCatching { startActivity(launch) }
+        runLogged("launch assistant activity", false) { startActivity(launch); true }
     }
 
     private fun toggleBubble() {
@@ -157,14 +157,14 @@ class NovaAccessibilityService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX; val dy = event.rawY - downY
                     if (abs(dx) > 5*density || abs(dy) > 5*density) dragged = true
-                    if (dragged) { params.x = startX + dx.toInt(); params.y = startY + dy.toInt(); runCatching { wm.updateViewLayout(root, params) } }
+                    if (dragged) { params.x = startX + dx.toInt(); params.y = startY + dy.toInt(); runLogged("update floating assistant position", false) { wm.updateViewLayout(root, params); true } }
                     true
                 }
                 MotionEvent.ACTION_UP -> { if (!dragged) toggleCommandDialog(); true }
                 else -> true
             }
         }
-        runCatching { wm.addView(root, params); windowManager = wm; floatingRoot = root }
+        runLogged("attach floating assistant window", false) { wm.addView(root, params); windowManager = wm; floatingRoot = root; true }
     }
 
     private fun toggleCommandDialog() {
@@ -397,8 +397,14 @@ class NovaAccessibilityService : AccessibilityService() {
 
     private fun removeBubble() {
         val root = floatingRoot ?: return
-        runCatching { (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() } }
-        runCatching { windowManager?.removeView(root) }
+        runLogged("destroy floating avatar WebView", Unit) {
+            (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() }
+            Unit
+        }
+        runLogged("remove floating assistant window", Unit) {
+            windowManager?.removeView(root)
+            Unit
+        }
         floatingRoot = null; windowManager = null; avatarWebView = null
     }
 
@@ -422,7 +428,12 @@ class NovaAccessibilityService : AccessibilityService() {
         else -> false
     }
 
-    private fun openSystemPage(intent: Intent): Boolean = runCatching { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); true }.getOrDefault(false)
+    private fun openSystemPage(intent: Intent): Boolean =
+        runLogged("open system settings page", false) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        }
 
     private fun launchAppByLabel(rawLabel: String): Boolean {
         val label = rawLabel.trim()
@@ -442,7 +453,9 @@ class NovaAccessibilityService : AccessibilityService() {
         val searchTerms = aliases[label.lowercase()] ?: listOf(label)
         val pm = packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
+        val matches = runLogged("query launcher applications", emptyList<android.content.pm.ResolveInfo>()) {
+            pm.queryIntentActivities(launcher, 0)
+        }
         val match = searchTerms.firstNotNullOfOrNull { term -> matches.firstOrNull {
             it.loadLabel(pm).toString().equals(term, ignoreCase = true) ||
                 it.activityInfo.packageName.equals(term, ignoreCase = true) ||
@@ -450,7 +463,7 @@ class NovaAccessibilityService : AccessibilityService() {
         } ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(term, ignoreCase = true) } }
         val pkg = match?.activityInfo?.packageName ?: return false
         val intent = pm.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
-        return runCatching { startActivity(intent); true }.getOrDefault(false)
+        return runLogged("launch target application", false) { startActivity(intent); true }
     }
 
     private fun setFocusedText(value: String): Boolean {
@@ -490,6 +503,15 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private inline fun <T> runLogged(operation: String, fallback: T, block: () -> T): T {
+        return try {
+            block()
+        } catch (error: Exception) {
+            Log.e("NOVA-Accessibility", operation + " failed", error)
+            fallback
+        }
     }
 
     override fun onDestroy() {
