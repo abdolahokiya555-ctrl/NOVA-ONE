@@ -175,6 +175,10 @@ class NovaAccessibilityService : AccessibilityService() {
         command == "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         command == "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
         command == "power_dialog" -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+        command == "wifi" -> openSystemPage(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
+        command == "bluetooth" -> openSystemPage(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        command == "settings" -> openSystemPage(Intent(android.provider.Settings.ACTION_SETTINGS))
+        command == "camera" -> openSystemPage(Intent("android.media.action.IMAGE_CAPTURE"))
         command == "lock_screen" -> if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
         command == "scroll_up" -> scrollFocused(forward = false)
         command == "scroll_down" -> scrollFocused(forward = true)
@@ -183,6 +187,8 @@ class NovaAccessibilityService : AccessibilityService() {
         command.startsWith("launch:") -> launchAppByLabel(command.removePrefix("launch:"))
         else -> false
     }
+
+    private fun openSystemPage(intent: Intent): Boolean = runCatching { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); true }.getOrDefault(false)
 
     private fun launchAppByLabel(rawLabel: String): Boolean {
         val label = rawLabel.trim()
@@ -201,8 +207,7 @@ class NovaAccessibilityService : AccessibilityService() {
 
     private fun setFocusedText(value: String): Boolean {
         if (value.isEmpty()) return false
-        val root = rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val focused = savedInputNode ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         if (!focused.isEditable || !focused.isEnabled) return false
         val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
         return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
@@ -240,6 +245,10 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        commandDialog?.dismiss()
+        commandDialog = null
+        savedInputNode?.recycle()
+        savedInputNode = null
         removeBubble()
         if (active === this) active = null
         super.onDestroy()
