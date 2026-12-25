@@ -2,6 +2,17 @@ package com.novaone.agent
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
+import android.speech.RecognizerIntent
+import android.speech.tts.UtteranceProgressListener
+import androidx.core.content.ContextCompat
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
@@ -40,6 +51,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var agentStrip: LinearLayout
     private lateinit var aiStatus: TextView
     private lateinit var aiButton: Button
+    private lateinit var wakeButton: Button
+    private lateinit var wakeStatus: TextView
+    private var wakeRecognizer: SpeechRecognizer? = null
+    private val wakePrefs by lazy { getSharedPreferences("nova_voice_settings", Context.MODE_PRIVATE) }
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
+        }
+    }
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private val cloudAi by lazy { CloudAiClient(applicationContext) }
     private var tts: TextToSpeech? = null
@@ -60,6 +80,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         buildInterface()
         updateAiControls()
+        updateWakeControls()
+        if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
         activityScope.launch {
             val saved = ConversationMemory.load(this@MainActivity)
             if (saved.isEmpty()) {
@@ -151,6 +173,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(cloudStatus)
         statusCard.addView(cloudButton)
+        wakeStatus = TextView(this).apply {
+            text = "الاستماع بكلمة NOVA متوقف."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(9), 0, dp(4))
+        }
+        wakeButton = Button(this).apply {
+            text = "تفعيل الاستماع بكلمة NOVA"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF4B477F.toInt(), 14)
+            setOnClickListener { toggleWakeWord() }
+        }
+        statusCard.addView(wakeStatus)
+        statusCard.addView(wakeButton)
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
 
@@ -365,6 +402,127 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun updateWakeControls() {
+        val enabled = wakePrefs.getBoolean("wake_enabled", false)
+        wakeButton.text = if (enabled) "إيقاف الاستماع بكلمة NOVA" else "تفعيل الاستماع بكلمة NOVA"
+        wakeStatus.text = if (enabled) "وضع NOVA مفعّل • كشف الكلمة محلياً والميكروفون ظاهر بإشعار دائم." else
+            "الاستماع متوقف. لن يعمل الميكروفون حتى تفعّله."
+    }
+
+    private fun toggleWakeWord() {
+        if (wakePrefs.getBoolean("wake_enabled", false)) {
+            wakePrefs.edit().putBoolean("wake_enabled", false).apply()
+            stopService(Intent(this, WakeWordService::class.java))
+            updateWakeControls()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تفعيل كلمة التنبيه NOVA")
+            .setMessage("سيتم تنزيل محرك كشف صوتي إنجليزي بحجم يقارب 19 MB مرة واحدة. يبقى الميكروفون نشيطاً أثناء التفعيل، لكن كشف كلمة NOVA يتم محلياً ولا يُرسل الصوت الخام إلى Gemini. بعد اكتشاف الكلمة، سنحاول استعمال التعرف الصوتي المحلي على الجهاز؛ إذا لم يكن متاحاً فلن نرسل صوتك تلقائياً إلى خدمة خارجية. سيظهر إشعار دائم ويمكنك إيقاف الاستماع منه.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("متابعة") { _, _ -> requestWakePermissions() }
+            .show()
+    }
+
+    private fun requestWakePermissions() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            requestPermissions(permissions.toTypedArray(), 7401)
+        } else {
+            startWakeService()
+        }
+    }
+
+    private fun startWakeService() {
+        wakePrefs.edit().putBoolean("wake_enabled", true).apply()
+        val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+        updateWakeControls()
+    }
+
+    private fun resumeWakeService() {
+        if (!wakePrefs.getBoolean("wake_enabled", false)) return
+        val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+    }
+
+    private fun startOnDeviceSpeechRecognition() {
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            Toast.makeText(this, "التعرف الصوتي المحلي بالعربية غير متاح على هذا الجهاز. استعمل زر الميكروفون يدوياً أو فعّل حزمة صوت محلية مدعومة.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { wakeRecognizer?.destroy() }
+        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        wakeRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                Toast.makeText(this@MainActivity, "سمعت NOVA. تكلم دابا.", Toast.LENGTH_SHORT).show()
+            }
+            override fun onResults(results: Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                wakeRecognizer?.destroy()
+                wakeRecognizer = null
+                if (!spoken.isNullOrBlank()) {
+                    input.setText(spoken)
+                    sendMessage()
+                } else {
+                    resumeWakeService()
+                }
+            }
+            override fun onError(error: Int) {
+                wakeRecognizer?.destroy()
+                wakeRecognizer = null
+                Toast.makeText(this@MainActivity, "ما قدرش يتعرف على الكلام محلياً. جرّب مرة أخرى.", Toast.LENGTH_LONG).show()
+                resumeWakeService()
+            }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        runCatching { recognizer.startListening(speechIntent) }.onFailure {
+            wakeRecognizer?.destroy()
+            wakeRecognizer = null
+            Toast.makeText(this, "تعذر بدء التعرف الصوتي المحلي.", Toast.LENGTH_LONG).show()
+            resumeWakeService()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7401) {
+            val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (micGranted) startWakeService() else Toast.makeText(this, "خاص إذن الميكروفون باش يخدم Wake Word.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(this, wakeReceiver, IntentFilter(WakeWordService.ACTION_DETECTED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(wakeReceiver) }
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
+    }
+
     private fun updateAiControls() {
         if (localAi.isReady()) {
             aiStatus.text = "النموذج محمّل ويعمل محلياً."
@@ -501,6 +659,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceRecognition() {
+        if (wakePrefs.getBoolean("wake_enabled", false)) stopService(Intent(this, WakeWordService::class.java))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
@@ -528,7 +687,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(text: String) {
-        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
+        if (!ttsReady || tts == null) {
+            resumeWakeService()
+            return
+        }
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == "nova_reply") runOnUiThread { resumeWakeService() }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                runOnUiThread { resumeWakeService() }
+            }
+        })
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
     }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
@@ -539,6 +712,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
+        runCatching { wakeRecognizer?.destroy() }
+        wakeRecognizer = null
         if (::aiButton.isInitialized) localAi.close()
         activityScope.cancel()
         super.onDestroy()
