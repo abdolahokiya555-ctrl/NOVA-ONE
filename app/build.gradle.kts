@@ -41,4 +41,7 @@ dependencies {
 
     // Local settings and lightweight persistent memory
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+
+    // Unit tests for offline routing logic
+    testImplementation("junit:junit:4.13.2")
 }
