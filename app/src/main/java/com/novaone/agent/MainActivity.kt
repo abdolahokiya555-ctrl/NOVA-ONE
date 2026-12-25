@@ -296,6 +296,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AgentId.PLANNER -> "التخطيط"
                     AgentId.WRITER -> "الكتابة"
                     AgentId.GENERAL -> "عام"
+                    AgentId.BROWSER -> "الويب"
+                    AgentId.AUTOMATION -> "تنفيذ المهام"
                 }
                 textSize = 12f
                 gravity = Gravity.CENTER
@@ -463,7 +465,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 useGateway -> "NOVA CLOUD AGENTS • LangGraph كينفذ المهمة..."
                 useCloud -> "GOOGLE AI STUDIO • ${cloudAi.selectedModel()} كيعالج الطلب..."
                 useLocal -> "NOVA GEMMA LOCAL • كيعالج الطلب على الهاتف..."
-                needsAi -> "اختار Google AI Studio أو فعّل Gemma المحلي"
+                needsAi -> "ربط سيرفر الوكلاء أو إعداد Google AI Studio أو Gemma المحلي"
                 else -> "${reply.agent.title} • ${reply.agent.subtitle}"
             }
             val answer = when {
