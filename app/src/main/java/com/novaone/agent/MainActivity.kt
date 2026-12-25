@@ -82,6 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechRequest = 4102
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
+    private var voiceCommandPending = false
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val navy = 0xFF070B16.toInt()
@@ -99,6 +100,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         updateGatewayControls()
         updateWakeControls()
         if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
+        if (intent?.getBooleanExtra("nova_start_voice", false) == true) {
+            window.decorView.post { startVoiceRecognition() }
+        }
         activityScope.launch {
             val saved = ConversationMemory.load(this@MainActivity)
             if (saved.isEmpty()) {
@@ -394,8 +398,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(5), dp(5), 0, 0)
         })
 
+        statusCard.visibility = View.GONE
+        val controlsToggle = Button(this).apply {
+            text = "إعدادات المحركات والصوت  ▾"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF263A54.toInt(), 14)
+            setOnClickListener {
+                val show = statusCard.visibility != View.VISIBLE
+                statusCard.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "إخفاء إعدادات المحركات  ▴" else "إعدادات المحركات والصوت  ▾"
+            }
+        }
         root.addView(top)
-        root.addView(statusCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(13) })
+        root.addView(controlsToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) })
+        root.addView(statusCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
         root.addView(agentsTitle)
         root.addView(agentScroller)
         root.addView(agentStatus)
@@ -453,6 +470,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
         input.setText("")
+        val fromVoice = voiceCommandPending
+        voiceCommandPending = false
         addMessage("أنت", message)
         val q = message.lowercase(Locale.ROOT)
         val isTimeRequest = q.contains("الوقت") || q.contains("شحال فالساعة") || q.contains("time")
@@ -503,7 +522,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             addMessage(reply.agent.title, answer)
             NovaAccessibilityService.setAvatarState("speaking")
-            performLocalAction(reply.action)
+            performLocalAction(reply.action, voiceInitiated = fromVoice)
             speak(answer)
         }
     }
@@ -874,6 +893,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 wakeRecognizer?.destroy()
                 wakeRecognizer = null
                 if (!spoken.isNullOrBlank()) {
+                    voiceCommandPending = true
                     input.setText(spoken)
                     sendMessage()
                 } else {
@@ -883,6 +903,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onError(error: Int) {
                 wakeRecognizer?.destroy()
                 wakeRecognizer = null
+                NovaAccessibilityService.setAvatarState("idle")
                 Toast.makeText(this@MainActivity, "محرك الصوت ما قدرش يتعرف على الكلام. جرّب مرة أخرى.", Toast.LENGTH_LONG).show()
                 resumeWakeService()
             }
@@ -928,6 +949,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
+        if (intent.getBooleanExtra("nova_start_voice", false)) window.decorView.post { startVoiceRecognition() }
     }
 
     private fun updateAiControls() {
@@ -1012,7 +1034,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
     }
 
-    private fun performLocalAction(action: String?) {
+    private fun performLocalAction(action: String?, voiceInitiated: Boolean = false) {
         if (action == null) return
         val isAccessibilityAction = action in setOf(
             "back", "home", "recents", "notifications", "quick_settings",
@@ -1039,26 +1061,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> return
             }
         }
-        AlertDialog.Builder(this)
-            .setTitle(details.first)
-            .setMessage(details.second + "\n\nواش تأكد تنفيذ الأمر؟")
-            .setNegativeButton("إلغاء", null)
-            .setPositiveButton("تأكيد") { _, _ ->
-                if (isAccessibilityAction) {
-                    if (!NovaAccessibilityService.execute(action)) {
-                        AlertDialog.Builder(this)
-                            .setTitle("خاص تفعيل صلاحية التحكم")
-                            .setMessage("فعّل خدمة NOVA من إعدادات إمكانية الوصول، ثم أعد الأمر. الخدمة كتستعمل لتنفيذ الأوامر اللي كتأكدها.")
-                            .setNegativeButton("إغلاق", null)
-                            .setPositiveButton("فتح الإعدادات") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                            .show()
-                    }
+        val requiresConfirmation = !voiceInitiated ||
+            action.startsWith("tap:") || action.startsWith("type:") ||
+            action == "lock_screen" || action == "power_dialog"
+        val executeNow = {
+            if (isAccessibilityAction) {
+                if (!NovaAccessibilityService.execute(action)) {
+                    AlertDialog.Builder(this)
+                        .setTitle("خاص تفعيل صلاحية التحكم")
+                        .setMessage("فعّل خدمة NOVA من إعدادات إمكانية الوصول، ثم أعد الأمر. الخدمة كتستعمل لتنفيذ الأوامر اللي كتأكدها.")
+                        .setNegativeButton("إغلاق", null)
+                        .setPositiveButton("فتح الإعدادات") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        .show()
                 } else {
-                    try { startActivity(details.third) }
-                    catch (_: Exception) { Toast.makeText(this, "ماقدرتش نفتح هاد الصفحة فالهاتف.", Toast.LENGTH_SHORT).show() }
+                    Toast.makeText(this, "NOVA نفذت الأمر.", Toast.LENGTH_SHORT).show()
                 }
+            } else {
+                try { startActivity(details.third) }
+                catch (_: Exception) { Toast.makeText(this, "ماقدرتش نفتح هاد الصفحة فالهاتف.", Toast.LENGTH_SHORT).show() }
             }
-            .show()
+        }
+        if (!requiresConfirmation) {
+            executeNow()
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle(details.first)
+                .setMessage(details.second + "\n\nواش تأكد تنفيذ الأمر؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تأكيد") { _, _ -> executeNow() }
+                .show()
+        }
     }
 
     private fun addMessage(sender: String, message: String) {
@@ -1105,13 +1137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVoiceRecognition() {
         NovaAccessibilityService.setAvatarState("listening")
         if (wakePrefs.getBoolean("wake_enabled", false)) stopService(Intent(this, WakeWordService::class.java))
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "هضر مع NOVA")
-        }
-        try { startActivityForResult(intent, speechRequest) }
-        catch (_: Exception) { Toast.makeText(this, "التعرف الصوتي غير متاح على الجهاز.", Toast.LENGTH_LONG).show() }
+        startOnDeviceSpeechRecognition()
     }
 
     @Deprecated("Compatibility callback for speech recognizer")
@@ -1130,7 +1156,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (requestCode == speechRequest && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) { input.setText(spoken); sendMessage() }
+            if (!spoken.isNullOrBlank()) { voiceCommandPending = true; input.setText(spoken); sendMessage() }
         }
     }
 
