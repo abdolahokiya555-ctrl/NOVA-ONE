@@ -130,6 +130,37 @@ class NovaAccessibilityService : AccessibilityService() {
         runCatching { wm.addView(root, params); windowManager = wm; floatingRoot = root }
     }
 
+    private fun toggleCommandDialog() {
+        if (commandDialog?.isShowing == true) { commandDialog?.dismiss(); commandDialog = null; return }
+        savedInputNode?.recycle()
+        savedInputNode = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { AccessibilityNodeInfo.obtain(it) }
+        val field = EditText(this).apply { hint = "مثال: افتح تطبيق YouTube أو مرر للأسفل"; setSingleLine(true); setTextColor(Color.BLACK) }
+        val dialog = AlertDialog.Builder(this).setTitle("NOVA-ONE • أمر للهاتف").setView(field).setNegativeButton("إغلاق", null).setPositiveButton("تحليل", null).create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        dialog.setOnDismissListener { if (commandDialog === dialog) commandDialog = null }
+        dialog.show()
+        commandDialog = dialog
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val text = field.text.toString().trim()
+            if (text.isEmpty()) return@setOnClickListener
+            val reply = AgentEngine.reply(text)
+            val action = reply.action
+            if (action == null) { Toast.makeText(this, reply.text, Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            dialog.dismiss()
+            val confirm = AlertDialog.Builder(this).setTitle("تأكيد أمر NOVA").setMessage(reply.text + "\n\nواش تسمح بتنفيذ الأمر؟").setNegativeButton("إلغاء", null).setPositiveButton("تأكيد", null).create()
+            confirm.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            confirm.show()
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                confirm.dismiss()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    val ok = performCommand(action)
+                    Toast.makeText(this, if (ok) "تنفذ الأمر." else "تعذر التنفيذ. تأكد من فتح التطبيق الهدف وتفعيل الصلاحية.", Toast.LENGTH_LONG).show()
+                    savedInputNode?.recycle()
+                    savedInputNode = null
+                }, 250)
+            }
+        }
+    }
     private fun removeBubble() {
         val root = floatingRoot ?: return
         runCatching { (root.getChildAt(0) as? WebView)?.apply { stopLoading(); loadUrl("about:blank"); destroy() } }
