@@ -21,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.text.InputType
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var aiStatus: TextView
     private lateinit var aiButton: Button
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
+    private val cloudAi by lazy { CloudAiClient(applicationContext) }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -132,6 +135,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(accent, 14)
             setOnClickListener { prepareLocalAi() }
         }
+        val cloudStatus = TextView(this).apply {
+            text = if (cloudAi.isConfigured()) "الذكاء السحابي مربوط بمفتاح محفوظ مشفّراً." else
+                "الذكاء السحابي غير مربوط • أضف مفتاح Gemini API."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(9), 0, dp(4))
+        }
+        val cloudButton = Button(this).apply {
+            text = if (cloudAi.isConfigured()) "إعداد مفتاح الذكاء السحابي" else "ربط Gemini API"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315B88.toInt(), 14)
+            setOnClickListener { configureCloudApi(cloudStatus, this) }
+        }
+        statusCard.addView(cloudStatus)
+        statusCard.addView(cloudButton)
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
 
@@ -282,20 +301,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         activityScope.launch {
+            val canUseCloud = !isLocalUtility && reply.action == null &&
+                reply.agent != AgentId.DEVICE && cloudAi.isConfigured()
             val useModel = !isLocalUtility && reply.action == null &&
                 reply.agent != AgentId.DEVICE && localAi.isReady()
-            agentStatus.text = if (useModel) "NOVA AI • كيعالج الطلب محلياً..." else
-                "${reply.agent.title} • ${reply.agent.subtitle}"
-            val answer = if (useModel) {
-                runCatching { localAi.reply(message, reply.agent) }
+            agentStatus.text = when {
+                canUseCloud -> "NOVA CLOUD • كيعالج الطلب عبر Gemini..."
+                useModel -> "NOVA AI • كيعالج الطلب محلياً..."
+                else -> "${reply.agent.title} • ${reply.agent.subtitle}"
+            }
+            val answer = when {
+                canUseCloud -> runCatching {
+                    withContext(Dispatchers.IO) { cloudAi.reply(message, reply.agent) }
+                }.getOrElse { "تعذر الاتصال بالذكاء السحابي: ${it.message ?: "خطأ غير معروف"}" }
+                useModel -> runCatching { localAi.reply(message, reply.agent) }
                     .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
-            } else {
-                reply.text
+                else -> reply.text
             }
             addMessage(reply.agent.title, answer)
             performLocalAction(reply.action)
             speak(answer)
         }
+    }
+
+
+    private fun configureCloudApi(status: TextView, button: Button) {
+        val field = EditText(this).apply {
+            hint = "Gemini API key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            singleLine = true
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "المفتاح كيتخزن مشفّراً باستعمال Android Keystore. ما تحطوش فـ GitHub ولا تشاركو مع أي شخص. استعمال Gemini API عندو حصص وحدود وقد يتطلب إعداد حساب Google."
+                textSize = 12f
+                setTextColor(muted)
+            })
+            addView(field)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("ربط الذكاء الاصطناعي السحابي")
+            .setView(content)
+            .setNegativeButton("إلغاء", null)
+            .setNeutralButton("حذف المفتاح") { _, _ ->
+                cloudAi.clearApiKey()
+                status.text = "تم حذف المفتاح المحفوظ من التطبيق."
+                button.text = "ربط Gemini API"
+            }
+            .setPositiveButton("حفظ") { _, _ ->
+                try {
+                    cloudAi.saveApiKey(field.text.toString())
+                    status.text = "الذكاء السحابي مربوط. الطلبات تُرسل عند إرسال رسالة فقط."
+                    button.text = "إعداد مفتاح الذكاء السحابي"
+                    Toast.makeText(this, "تم حفظ المفتاح بشكل مشفّر.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    Toast.makeText(this, error.message ?: "مفتاح غير صالح.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun updateAiControls() {
