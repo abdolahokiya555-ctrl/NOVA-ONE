@@ -43,7 +43,7 @@ class AgentEngineTest {
         requests.forEach { (request, expected) ->
             assertEquals(expected, AgentEngine.reply(request).action)
         }
-        assertTrue(AgentEngine.reply("حول المال إلى شخص").action !in allowed)
+        assertTrue(AgentEngine.reply("حول المال إلى شخص").action == null || AgentEngine.reply("حول المال إلى شخص").action !in allowed)
     }
 
     @Test
