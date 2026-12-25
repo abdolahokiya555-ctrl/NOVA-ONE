@@ -212,7 +212,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(0xFF315C86.toInt(), 14)
             setOnClickListener {
                 if (NovaAccessibilityService.toggleFloatingAssistant()) {
-                    Toast.makeText(this@MainActivity, "تم تبديل الفقاعة العائمة. تقدر تحركها وتضغط عليها لفتح NOVA.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "تفعّلت الفقاعة العائمة. ضغط عليها لفتح لوحة أوامر الهاتف، وحركها باش تبدل مكانها.", Toast.LENGTH_LONG).show()
                 } else {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("تفعيل خدمة التحكم")
