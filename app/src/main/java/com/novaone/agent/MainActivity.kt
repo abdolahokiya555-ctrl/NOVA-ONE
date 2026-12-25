@@ -57,6 +57,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var aiButton: Button
     private lateinit var cloudStatus: TextView
     private lateinit var cloudButton: Button
+    private lateinit var gatewayStatus: TextView
+    private lateinit var gatewayButton: Button
     private lateinit var profileButton: Button
     private val profileImageRequest = 4103
     private lateinit var connectionStatus: TextView
@@ -73,6 +75,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private val cloudAi by lazy { CloudAiClient(applicationContext) }
+    private val agentGateway by lazy { AgentGatewayClient(applicationContext) }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -80,11 +83,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedAgent = AgentId.AUTO
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val navy = 0xFF080D19.toInt()
-    private val panel = 0xFF151F33.toInt()
-    private val accent = 0xFF72E5D2.toInt()
-    private val muted = 0xFFA8B5CC.toInt()
-    private val white = 0xFFF6F8FF.toInt()
+    private val navy = 0xFF070B16.toInt()
+    private val panel = 0xFF121C30.toInt()
+    private val accent = 0xFF8DE8D4.toInt()
+    private val muted = 0xFFB2BED2.toInt()
+    private val white = 0xFFF7F9FF.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +95,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildInterface()
         updateAiControls()
         updateCloudControls()
+        updateGatewayControls()
         updateWakeControls()
         if (intent?.action == WakeWordService.ACTION_DETECTED) startOnDeviceSpeechRecognition()
         activityScope.launch {
@@ -245,8 +249,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(0xFF315C86.toInt(), 14)
             setOnClickListener { testCloudConnection() }
         }
+        gatewayStatus = TextView(this).apply {
+            text = "سيرفر تنفيذ المهام غير مربوط."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(9), 0, dp(3))
+        }
+        gatewayButton = Button(this).apply {
+            text = "ربط محرك تنفيذ المهام السحابي"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF5A4D91.toInt(), 14)
+            setOnClickListener { showAgentGatewaySettings() }
+        }
         statusCard.addView(cloudStatus)
         statusCard.addView(cloudButton)
+        statusCard.addView(gatewayStatus)
+        statusCard.addView(gatewayButton)
         statusCard.addView(connectionStatus)
         statusCard.addView(connectionButton)
         statusCard.addView(aiStatus)
@@ -437,15 +456,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         NovaAccessibilityService.setAvatarState("thinking")
         activityScope.launch {
             val needsAi = !isLocalUtility && reply.action == null && reply.agent != AgentId.DEVICE
-            val useCloud = needsAi && cloudAi.isConfigured()
-            val useLocal = needsAi && !useCloud && localAi.isReady()
+            val useGateway = needsAi && agentGateway.isConfigured()
+            val useCloud = needsAi && !useGateway && cloudAi.isConfigured()
+            val useLocal = needsAi && !useGateway && !useCloud && localAi.isReady()
             agentStatus.text = when {
+                useGateway -> "NOVA CLOUD AGENTS • LangGraph كينفذ المهمة..."
                 useCloud -> "GOOGLE AI STUDIO • ${cloudAi.selectedModel()} كيعالج الطلب..."
                 useLocal -> "NOVA GEMMA LOCAL • كيعالج الطلب على الهاتف..."
                 needsAi -> "اختار Google AI Studio أو فعّل Gemma المحلي"
                 else -> "${reply.agent.title} • ${reply.agent.subtitle}"
             }
             val answer = when {
+                useGateway -> runCatching {
+                    withContext(Dispatchers.IO) { agentGateway.runTask(message) }
+                }.getOrElse { gatewayError ->
+                    "تعذر تنفيذ المهمة عبر سيرفر NOVA: ${gatewayError.message ?: "خطأ غير معروف"}. ما تمش تحويل المهمة تلقائياً لمحرك آخر."
+                }
                 useCloud -> runCatching {
                     withContext(Dispatchers.IO) {
                         cloudAi.reply(message, reply.agent, ConversationMemory.load(this@MainActivity))
@@ -566,6 +592,97 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } finally {
                 connectionButton.isEnabled = true
                 connectionButton.text = "إعادة اختبار الاتصال"
+            }
+        }
+    }
+
+    private fun updateGatewayControls() {
+        gatewayStatus.text = if (agentGateway.isConfigured()) {
+            "سيرفر الوكلاء مربوط • ${agentGateway.baseUrl()} • الوكيل: ${agentGateway.assistantId()}"
+        } else {
+            "سيرفر الوكلاء غير مربوط • LangGraph + أدوات Browser Use / Playwright / OpenHands من جهة السيرفر."
+        }
+        gatewayButton.text = if (agentGateway.isConfigured()) "إعدادات محرك تنفيذ المهام" else "ربط محرك تنفيذ المهام السحابي"
+    }
+
+    private fun showAgentGatewaySettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(6))
+        }
+        val note = TextView(this).apply {
+            text = "دخل رابط LangGraph Server المنشور عبر HTTPS، ومعرّف Assistant، ورمز المصادقة. محركات Browser Use وPlaywright وOpenHands خاصها تكون مركبة ومفعّلة داخل السيرفر نفسه. الرمز كيتخزن مشفراً فـ Android Keystore."
+            textSize = 12f
+            setTextColor(muted)
+        }
+        val url = EditText(this).apply {
+            hint = "https://your-agent-server.example.com"
+            setSingleLine(true)
+            setText(agentGateway.baseUrl())
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        val assistant = EditText(this).apply {
+            hint = "Assistant ID (مثلاً agent)"
+            setSingleLine(true)
+            setText(agentGateway.assistantId())
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        val token = EditText(this).apply {
+            hint = if (agentGateway.isConfigured()) "رمز محفوظ. اكتب رمزاً جديداً للتبديل" else "Bearer token ديال السيرفر"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+        panel.addView(note)
+        panel.addView(url)
+        panel.addView(assistant)
+        panel.addView(token)
+        AlertDialog.Builder(this)
+            .setTitle("محرك تنفيذ المهام السحابي")
+            .setView(panel)
+            .setNegativeButton("إغلاق", null)
+            .setNeutralButton("فصل السيرفر", null)
+            .setPositiveButton("حفظ وربط") { _, _ ->
+                runCatching { agentGateway.saveSettings(url.text.toString(), assistant.text.toString().trim().ifBlank { "agent" }, token.text.toString()) }
+                    .onSuccess {
+                        updateGatewayControls()
+                        testAgentGatewayConnection()
+                    }
+                    .onFailure { Toast.makeText(this, it.message ?: "تعذر حفظ الإعدادات.", Toast.LENGTH_LONG).show() }
+            }
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        agentGateway.clearSettings()
+                        updateGatewayControls()
+                        dialog.dismiss()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun testAgentGatewayConnection() {
+        if (!agentGateway.isConfigured()) {
+            gatewayStatus.text = "دخل رابط HTTPS ورمز مصادقة صالحين أولاً."
+            return
+        }
+        gatewayButton.isEnabled = false
+        gatewayStatus.text = "جاري اختبار LangGraph Server..."
+        activityScope.launch {
+            try {
+                val status = withContext(Dispatchers.IO) { agentGateway.testConnection() }
+                gatewayStatus.text = "اتصال ناجح بمحرك المهام • $status"
+                gatewayStatus.setTextColor(accent)
+            } catch (error: Exception) {
+                gatewayStatus.text = "فشل اتصال محرك المهام: ${error.message ?: "خطأ غير معروف"}"
+                gatewayStatus.setTextColor(0xFFFFB86B.toInt())
+            } finally {
+                gatewayButton.isEnabled = true
+                updateGatewayControls()
             }
         }
     }
