@@ -54,6 +54,7 @@ object AgentEngine {
     private fun hasAny(q: String, terms: List<String>): Boolean = terms.any(q::contains)
 
     private fun detectAgent(q: String): AgentId = when {
+        hasAny(q, listOf("دخل للتطبيق غودوت", "دخل لغودوت", "فتح غودوت", "شغل غودوت", "افتح غودوت", "open godot", "launch godot")) -> AgentId.DEVICE
         hasAny(q, listOf("واي فاي", "wifi", "wi-fi", "بلوتوث", "bluetooth", "اضغط", "انقر", "نقر على", "كليك على", "كليكي على", "ضغط على",
             "اعدادات الهاتف", "اعدادات", "الكاميرا", "camera", "افتح الكاميرا",
             "افتح الواي فاي", "افتح البلوتوث", "رجع", "للخلف", "back", "home",
@@ -63,7 +64,8 @@ object AgentEngine {
         hasAny(q, listOf("تصفح", "المتصفح", "موقع", "مواقع", "website", "browser", "browse", "افتح موقع", "ابحث في الانترنت")) -> AgentId.BROWSER
         hasAny(q, listOf("نفذ المهمة", "نفذ المهام", "نفذ ليا", "أتمتة", "automation", "خطوات تلقائية", "دير هاد المهمة")) -> AgentId.AUTOMATION
         hasAny(q, listOf("كود", "code", "برمج", "python", "html", "kotlin",
-            "godot", "خطا برمجي", "تصحيح الكود", "compile", "build.gradle")) -> AgentId.DEVELOPER
+            "godot", "خطا برمجي", "تصحيح الكود", "compile", "build.gradle",
+            "قاد لعبة", "صايب لعبة", "صنع لعبة", "بني لعبة", "انشئ لعبة", "لعبة رعب", "لعبة ثلاثية الابعاد", "create a game")) -> AgentId.DEVELOPER
         hasAny(q, listOf("شرح", "فسر", "درس", "تعلم", "رياضيات", "احسب",
             "شنو هو", "ما معنى", "عرف لي")) -> AgentId.STUDY
         hasAny(q, listOf("خطة", "مشروع", "نظم", "مراحل", "مهام", "جدول عمل",
@@ -102,6 +104,7 @@ object AgentEngine {
             else -> ""
         }
         val action = when {
+            hasAny(q, listOf("غودوت", "godot")) && hasAny(q, listOf("دخل", "افتح", "فتح", "شغل", "open", "launch")) -> "launch:godot"
             launchTarget.isNotBlank() -> "launch:$launchTarget"
             typeText.isNotBlank() -> "type:$typeText"
             tapTarget.isNotBlank() -> "tap:$tapTarget"
@@ -144,6 +147,13 @@ object AgentEngine {
     }
 
     private fun developerReply(q: String): AgentReply {
+        if (hasAny(q, listOf("قاد لعبة", "صايب لعبة", "صنع لعبة", "بني لعبة", "أنشئ لعبة", "انشئ لعبة", "لعبة رعب", "لعبة ثلاثية الابعاد", "godot project", "create a game"))) {
+            return AgentReply(
+                AgentId.DEVELOPER,
+                "غادي نبني مشروع Godot 4 ثلاثي الأبعاد قابل للاستيراد والتشغيل، فيه عالم وممرات وإضاءة ومصباح ومفاتيح وظل كيتبع اللاعب وهدف للهروب. غادي نصدره ZIP فـ Downloads.",
+                "godot:create_horror_game"
+            )
+        }
         val answer = when {
             q.contains("python") -> "Python لغة برمجة عامة. مثال:\n\nname = \"NOVA\"\nprint(name)\n\nالمتغير name كيخزن النص، وprint كتعرضو. نقدر نشرح ليك الشروط والحلقات والدوال خطوة بخطوة."
             q.contains("html") -> "HTML كتحدد بنية صفحة الويب. مثال:\n\n<h1>مرحبا</h1>\n<p>هذه فقرة.</p>\n\nCSS للتصميم وJavaScript للتفاعل."
