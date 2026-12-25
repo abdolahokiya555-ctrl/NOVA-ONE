@@ -7,7 +7,7 @@ sealed class AccessibilityCommand {
     data class GlobalAction(val action: GlobalAccessibilityAction) : AccessibilityCommand()
 }
 
-enum class GlobalAccessibilityAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS }
+enum class GlobalAccessibilityAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS, LOCK_SCREEN, POWER_DIALOG }
 enum class AccessibilityVerification { VERIFIED_SUCCESS, UNVERIFIED, FAILED, PERMISSION_REQUIRED }
 
 data class AccessibilityOperationResult(
