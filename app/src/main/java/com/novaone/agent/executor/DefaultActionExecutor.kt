@@ -16,7 +16,7 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
 
     override suspend fun execute(command: NovaCommand): ActionResult {
         if (command.requiresConfirmation) {
-            return result(command, ActionStatus.PERMISSION_REQUIRED, "USER_CONFIRMATION_REQUIRED",
+            return result(command, ActionStatus.CONFIRMATION_REQUIRED, "USER_CONFIRMATION_REQUIRED",
                 "This command requires explicit user confirmation before execution.", true)
         }
         return try {
