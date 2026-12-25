@@ -11,7 +11,7 @@
     "action": {
       "type": "string",
       "enum": [
-        "OPEN_APP",
+        "OPEN_APP", "OPEN_SYSTEM_PAGE",
         "ACCESSIBILITY_TAP",
         "ACCESSIBILITY_TYPE",
         "ACCESSIBILITY_SCROLL_FORWARD",
