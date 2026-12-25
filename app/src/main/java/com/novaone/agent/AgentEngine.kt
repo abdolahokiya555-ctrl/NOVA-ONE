@@ -101,8 +101,8 @@ object AgentEngine {
             // Specific quick-settings phrases must precede the generic settings keyword.
             hasAny(q, listOf("الاعدادات السريعة", "لوحة الاختصارات", "الاختصارات السريعة")) -> "quick_settings"
             hasAny(q, listOf("اعدادات", "settings")) -> "settings"
+            hasAny(q, listOf("رجعني للرئيسية", "رجعني للشاشة الرئيسية", "سير للرئيسية", "مشي للرئيسية", "اذهب للرئيسية", "الشاشة الرئيسية", "للشاشة الرئيسية", "الرئيسية", "home")) -> "home"
             hasAny(q, listOf("رجع", "للخلف", "back")) -> "back"
-            hasAny(q, listOf("الشاشة الرئيسية", "للشاشة الرئيسية", "اذهب للرئيسية", "سير للرئيسية", "مشي للرئيسية", "رجعني للرئيسية", "رجعني للشاشة الرئيسية", "الرئيسية", "home")) -> "home"
             hasAny(q, listOf("الاشعارات", "افتح الاشعارات")) -> "notifications"
             hasAny(q, listOf("مرر للاعلى", "سكرول للاعلى", "scroll up")) -> "scroll_up"
             hasAny(q, listOf("مرر للاسفل", "سكرول للاسفل", "scroll down")) -> "scroll_down"
