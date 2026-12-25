@@ -137,6 +137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AgentId.DEVELOPER -> "البرمجة"
                     AgentId.STUDY -> "التعلم"
                     AgentId.PLANNER -> "التخطيط"
+                    AgentId.WRITER -> "الكتابة"
                     AgentId.GENERAL -> "عام"
                 }
                 textSize = 12f
