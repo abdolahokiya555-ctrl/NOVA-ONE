@@ -68,6 +68,7 @@ class AgentEngineTest {
         assertEquals("settings", AgentEngine.reply("افتح إعدادات الهاتف").action)
         assertEquals("home", AgentEngine.reply("رجعني للشاشة الرئيسية").action)
         assertEquals("home", AgentEngine.reply("سير للرئيسية").action)
+        assertEquals("home", AgentEngine.reply("رجعني للشاشة الرئيسية").action)
         assertEquals("tap:تسجيل الدخول", AgentEngine.reply("كليكي على تسجيل الدخول").action)
         assertEquals("tap:فتح القائمة", AgentEngine.reply("نقر على فتح القائمة").action)
     }
