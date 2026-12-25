@@ -86,7 +86,12 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
             "Instagram" to "instagram.com",
             "Netflix" to "netflix.com",
             "Facebook" to "facebook.com",
-            "Vimeo" to "vimeo.com"
+            "Vimeo" to "vimeo.com",
+            "Dailymotion" to "dailymotion.com",
+            "Prime Video" to "primevideo.com",
+            "Disney+" to "disneyplus.com",
+            "Crunchyroll" to "crunchyroll.com",
+            "Archive" to "archive.org"
         ).forEach { (label, source) ->
             chips.addView(Button(context).apply {
                 text = label
@@ -174,8 +179,8 @@ class VideoSearchPanel(context: Context) : LinearLayout(context) {
         fun extractQuery(message: String): String? {
             val text = message.trim()
             val patterns = listOf(
-                Regex("^(?:بحث فيديو|قلب على فيديو|قلب ليا على فيديو|بحث عن فيديو|بحث على فيديو|قلب على مقاطع|وريني فيديوهات)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE),
-                Regex("^(?:video search|search videos|find videos)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE)
+                Regex("^(?:بحث فيديو|قلب على فيديو|قلب ليا على فيديو|بحث عن فيديو|بحث على فيديو|قلب على مقاطع|وريني فيديوهات|ابحث عن فيديو|ابحث عن فيلم|قلب على فيلم|قلب ليا على فيلم|بحث عن فيلم|بغيت نشوف فيديو)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE),
+                Regex("^(?:video search|search videos|find videos|search movie)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE)
             )
             for (pattern in patterns) {
                 if (pattern.containsMatchIn(text)) return text.replaceFirst(pattern, "").trim().ifBlank { "أبرز الفيديوهات الرائجة" }
