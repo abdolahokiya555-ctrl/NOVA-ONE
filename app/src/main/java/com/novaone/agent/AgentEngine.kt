@@ -1,5 +1,9 @@
 package com.novaone.agent
 
+import com.novaone.agent.executor.NovaCommand
+import com.novaone.agent.executor.NovaCommandFactory
+import java.util.UUID
+
 enum class AgentId(val title: String, val subtitle: String) {
     AUTO("NOVA Auto", "اختيار الوكيل المناسب"),
     DEVICE("وكيل الهاتف", "الإعدادات والأوامر المحلية"),
@@ -15,7 +19,8 @@ enum class AgentId(val title: String, val subtitle: String) {
 data class AgentReply(
     val agent: AgentId,
     val text: String,
-    val action: String? = null
+    val command: NovaCommand? = null,
+    val localTask: String? = null
 )
 
 /**
@@ -146,7 +151,8 @@ object AgentEngine {
             action == "power_dialog" -> "غادي نعرض قائمة الطاقة فقط."
             else -> "أنا وكيل الهاتف. نقدر نفتح التطبيقات بالاسم، وننفذ الرجوع والرئيسية والتطبيقات المفتوحة والإشعارات والإعدادات السريعة والتمرير والضغط على عنصر ظاهر والكتابة فالحقل النشيط بعد تفعيل إمكانية الوصول. الأوامر كتحتاج تأكيدك."
         }
-        return AgentReply(AgentId.DEVICE, response, action)
+        val command = action?.let { NovaCommandFactory.fromLegacyAction(UUID.randomUUID().toString(), it) }
+        return AgentReply(AgentId.DEVICE, response, command)
     }
 
     private fun developerReply(q: String): AgentReply {
@@ -154,6 +160,7 @@ object AgentEngine {
             return AgentReply(
                 AgentId.DEVELOPER,
                 "غادي نبني مشروع Godot 4 ثلاثي الأبعاد قابل للاستيراد والتشغيل، فيه عالم وممرات وإضاءة ومصباح ومفاتيح وظل كيتبع اللاعب وهدف للهروب. غادي نصدره ZIP فـ Downloads.",
+                null,
                 "godot:create_horror_game"
             )
         }
