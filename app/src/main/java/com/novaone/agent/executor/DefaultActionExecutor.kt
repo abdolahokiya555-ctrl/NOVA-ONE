@@ -29,6 +29,7 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
         return try {
             when (command.action) {
                 NovaAction.OPEN_APP -> openApp(command)
+                NovaAction.OPEN_SYSTEM_PAGE -> openSystemPage(command)
                 NovaAction.ACCESSIBILITY_TAP -> accessibilityAction(command, AccessibilityCommand.TapText(command.params["text"].orEmpty()))
                 NovaAction.ACCESSIBILITY_TYPE -> accessibilityAction(command, AccessibilityCommand.SetFocusedText(command.params["text"].orEmpty()))
                 NovaAction.ACCESSIBILITY_SCROLL_FORWARD -> accessibilityAction(command, AccessibilityCommand.Scroll(true))
@@ -112,6 +113,33 @@ class DefaultActionExecutor(context: Context, private val accessibility: Accessi
             verification.timestamp,
             verification.evidence + mapOf("launchRequestedPackage" to expectedPackage)
         )
+    }
+
+    private suspend fun openSystemPage(command: NovaCommand): ActionResult = withContext(Dispatchers.IO) {
+        val action = command.params["intentAction"].orEmpty()
+        val allowed = setOf(
+            android.provider.Settings.ACTION_SETTINGS,
+            android.provider.Settings.ACTION_WIFI_SETTINGS,
+            android.provider.Settings.ACTION_BLUETOOTH_SETTINGS,
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+        )
+        if (action !in allowed) {
+            return@withContext result(command, ActionStatus.FAILED, "SYSTEM_PAGE_NOT_ALLOWED",
+                "The requested Android settings page is not on the allowlist.", false)
+        }
+        try {
+            appContext.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            result(command, ActionStatus.UNVERIFIED, "SYSTEM_PAGE_LAUNCH_ACCEPTED",
+                "Android accepted the system-page launch request; the destination screen has not been independently verified.",
+                true, mapOf("intentAction" to action))
+        } catch (error: SecurityException) {
+            result(command, ActionStatus.PERMISSION_REQUIRED, "SYSTEM_PAGE_PERMISSION_DENIED",
+                error.message ?: "Android denied opening the system page.", true)
+        } catch (error: Exception) {
+            result(command, ActionStatus.FAILED, "SYSTEM_PAGE_LAUNCH_FAILED",
+                error.message ?: error.javaClass.simpleName, true)
+        }
     }
 
     private fun findLaunchIntentByLabel(label: String): Intent? {
