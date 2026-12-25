@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
@@ -30,6 +31,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -55,6 +57,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var cloudStatus: TextView
     private lateinit var cloudButton: Button
     private lateinit var profileButton: Button
+    private val profileImageRequest = 4103
     private lateinit var connectionStatus: TextView
     private lateinit var connectionButton: Button
     private lateinit var wakeButton: Button
@@ -126,7 +129,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(muted)
         })
         profileButton = Button(this).apply {
-            text = "👤 " + profilePrefs.getString("name", "الملف الشخصي")
+            text = (if (profilePrefs.getString("avatar_uri", null) != null) "🖼 " else "👤 ") + profilePrefs.getString("name", "الملف الشخصي")
             textSize = 11f
             setTextColor(white)
             background = rounded(0xFF29384D.toInt(), 14)
@@ -431,6 +434,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 12f
             setTextColor(muted)
         })
+        val avatar = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { topMargin = dp(8); bottomMargin = dp(8) }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackground(rounded(0xFF29384D.toInt(), 38))
+            profilePrefs.getString("avatar_uri", null)?.let { saved -> runCatching { setImageURI(Uri.parse(saved)) } }
+            contentDescription = "الصورة الشخصية"
+        }
+        val chooseAvatar = Button(this).apply {
+            text = "اختيار صورة شخصية"
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener {
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(picker, profileImageRequest)
+            }
+        }
+        panel.addView(avatar)
+        panel.addView(chooseAvatar)
         panel.addView(name)
         panel.addView(bio)
         AlertDialog.Builder(this)
@@ -440,7 +465,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("حفظ") { _, _ ->
                 val displayName = name.text.toString().trim().ifBlank { "الملف الشخصي" }
                 profilePrefs.edit().putString("name", displayName).putString("bio", bio.text.toString().trim()).apply()
-                profileButton.text = "👤 $displayName"
+                profileButton.text = (if (profilePrefs.getString("avatar_uri", null) != null) "🖼 " else "👤 ") + displayName
                 Toast.makeText(this, "تحفظ الملف الشخصي على الهاتف.", Toast.LENGTH_SHORT).show()
             }
             .show()
@@ -851,6 +876,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Compatibility callback for speech recognizer")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == profileImageRequest && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                profilePrefs.edit().putString("avatar_uri", uri.toString()).apply()
+                val displayName = profilePrefs.getString("name", "الملف الشخصي") ?: "الملف الشخصي"
+                profileButton.text = "🖼 $displayName"
+                Toast.makeText(this, "تم حفظ الصورة الشخصية.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (requestCode == speechRequest && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { input.setText(spoken); sendMessage() }
