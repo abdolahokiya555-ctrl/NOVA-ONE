@@ -16,7 +16,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -30,6 +33,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private val speechRequest = 4102
     private var restoringHistory = false
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,7 +91,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(composer)
         setContentView(root)
 
-        lifecycleScope.launch {
+        activityScope.launch {
             val saved = ConversationMemory.load(this@MainActivity)
             if (saved.isEmpty()) {
                 addMessage("NOVA", "مرحبا! تقدر تكتب ليا أو تضغط على الميكروفون وتهضر. نقدر حالياً نجاوب على أسئلة بسيطة ونفتح بعض إعدادات الهاتف بأمرك.")
@@ -210,6 +214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
+        activityScope.cancel()
         super.onDestroy()
     }
 }
