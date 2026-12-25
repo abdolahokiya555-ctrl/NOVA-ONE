@@ -1,15 +1,15 @@
-name: Android APK
+name: NOVA-ONE Standalone APK
 
 on:
   push:
-    branches: [ "main", "nova-cloud-voice" ]
+    branches: [ "nova-one-standalone" ]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nova-one-android-${{ github.ref }}
+  group: nova-one-standalone-android
   cancel-in-progress: false
 
 jobs:
@@ -29,11 +29,11 @@ jobs:
           gradle-version: "9.6.0"
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest
-      - name: Build debug APK
+      - name: Build standalone debug APK
         run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: NOVA-ONE-debug-apk
+          name: NOVA-ONE-standalone-v1.0.0
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
