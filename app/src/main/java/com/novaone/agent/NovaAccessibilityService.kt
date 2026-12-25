@@ -382,16 +382,24 @@ class NovaAccessibilityService : AccessibilityService() {
     private fun captureWindowSnapshot(targetText: String? = null): AccessibilityWindowSnapshot? {
         val root = rootInActiveWindow ?: return null
         val fingerprint = buildString { appendNodeFingerprint(root, this, 0) }
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val focusedNode = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?.takeIf { it.isEditable }
-            ?.text?.toString()
+        val focused = focusedNode?.text?.toString()
+        val focusedIdentity = focusedNode?.let { node ->
+            node.viewIdResourceName ?: run {
+                val rect = android.graphics.Rect()
+                node.getBoundsInScreen(rect)
+                "${node.className}:${rect.left},${rect.top},${rect.right},${rect.bottom}"
+            }
+        }
         val target = targetText?.let { findClickableTargetSnapshot(root, it) }
         return AccessibilityWindowSnapshot(
             root.windowId,
             root.packageName?.toString().orEmpty(),
             fingerprint,
             focused,
-            target
+            target,
+            focusedIdentity
         )
     }
 
