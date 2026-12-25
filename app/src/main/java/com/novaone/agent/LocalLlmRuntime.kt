@@ -158,6 +158,13 @@ class LocalLlmRuntime(context: Context) {
         answer.toString().trim().ifBlank { "ما قدرتش نولد جواب لهاد الطلب. جرب صياغة أخرى." }
     }
 
+    suspend fun releaseLoadedModel() = withContext(inferenceDispatcher) {
+        runCatching { conversation?.close() }
+        conversation = null
+        runCatching { engine?.close() }
+        engine = null
+    }
+
     fun close() {
         runCatching {
             executor.execute {
