@@ -1,7 +1,7 @@
 package com.novaone.agent.executor
 
 object NovaCommandFactory {
-    fun fromLegacyAction(commandId: String, rawAction: String): NovaCommand? {
+    fun fromDeviceActionSpec(commandId: String, rawAction: String): NovaCommand? {
         val action = rawAction.trim()
         val parsed = when {
             action.startsWith("launch:") -> NovaAction.OPEN_APP to mapOf("label" to action.removePrefix("launch:").trim())
