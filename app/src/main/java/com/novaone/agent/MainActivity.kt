@@ -325,8 +325,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 15f
             setTextColor(white)
             setHintTextColor(muted)
-            setSingleLine(true)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            minLines = 1
+            maxLines = 4
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            gravity = Gravity.TOP or Gravity.START
             textDirection = View.TEXT_DIRECTION_RTL
             imeOptions = EditorInfo.IME_ACTION_SEND
             background = rounded(0xFF223149.toInt(), 14)
@@ -367,6 +369,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(agentsTitle)
         root.addView(agentScroller)
         root.addView(agentStatus)
+
+        val quickScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val quickStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf(
+            "الإعدادات" to "افتح الإعدادات",
+            "Wi-Fi" to "افتح الواي فاي",
+            "Bluetooth" to "افتح البلوتوث",
+            "الإشعارات" to "افتح الإشعارات",
+            "رجوع" to "رجع"
+        ).forEach { (label, command) ->
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(white)
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+                background = rounded(0xFF263A54.toInt(), 24)
+                setOnClickListener {
+                    input.setText(command)
+                    sendMessage()
+                }
+            }
+            quickStrip.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(7) })
+        }
+        quickScroll.addView(quickStrip)
+        root.addView(quickScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(5); bottomMargin = dp(4) })
+
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(composerCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
         setContentView(root)
