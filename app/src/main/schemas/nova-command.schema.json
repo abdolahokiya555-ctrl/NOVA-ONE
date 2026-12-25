@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nova-one.local/schemas/nova-command.schema.json",
+  "title": "NOVA Command",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent", "action", "params", "requires_confirmation", "fallback"],
+  "properties": {
+    "intent": { "type": "string", "minLength": 1 },
+    "action": {
+      "type": "string",
+      "enum": [
+        "OPEN_APP",
+        "SEARCH_WEB",
+        "CREATE_REMINDER",
+        "LIST_FILES",
+        "READ_FILE",
+        "MOVE_FILE",
+        "ACCESSIBILITY_TAP",
+        "ACCESSIBILITY_TYPE",
+        "ACCESSIBILITY_SCROLL"
+      ]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "requires_confirmation": { "type": "boolean" },
+    "fallback": { "type": ["string", "null"] }
+  }
+}
