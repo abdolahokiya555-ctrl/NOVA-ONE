@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class AccessibilityController(private val context: Context) : AccessibilityGateway {
-    private val commandMutex = Mutex()
+    companion object { private val commandMutex = Mutex() }
 
     override fun isServiceEnabled(): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
