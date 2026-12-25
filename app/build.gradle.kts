@@ -7,12 +7,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // Unique application ID: installs as a separate app instead of updating/conflicting with older NOVA builds.
-        applicationId = "com.novaone.agent.nova"
+        // Dedicated package ID so this standalone build installs alongside every previous NOVA app.
+        applicationId = "com.novaone.standalone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0-local"
+        versionCode = 1
+        versionName = "1.0.0-standalone"
     }
 
     buildTypes {
@@ -34,10 +34,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // Official Google AI Edge on-device language-model runtime.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
-
-    // Local keyword spotting. Microphone audio is processed on-device.
     implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
     implementation("org.apache.commons:commons-compress:1.27.1")
 
