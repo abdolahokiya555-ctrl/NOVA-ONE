@@ -7,12 +7,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // Separate package identity so this build installs alongside older NOVA-ONE versions.
-        applicationId = "com.novaone.agent.standalone"
+        // Unique application ID: installs as a separate app instead of updating/conflicting with older NOVA builds.
+        applicationId = "com.novaone.agent.nova"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.3.2"
     }
 
     buildTypes {
