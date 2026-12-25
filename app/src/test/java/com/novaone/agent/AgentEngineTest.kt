@@ -114,10 +114,13 @@ class AgentEngineTest {
         val expected = mapOf(
             "افتح Wi-Fi" to "wifi",
             "افتح Bluetooth" to "bluetooth",
+            "افتح البلوتوث" to "bluetooth",
             "افتح الكاميرا" to "camera",
             "افتح الإشعارات" to "notifications",
             "رجع للخلف" to "back",
-            "اذهب للشاشة الرئيسية" to "home"
+            "اذهب للشاشة الرئيسية" to "home",
+            "سير للرئيسية" to "home",
+            "مشي للرئيسية" to "home"
         )
         expected.forEach { (request, action) ->
             val actual = AgentEngine.reply(request).action
