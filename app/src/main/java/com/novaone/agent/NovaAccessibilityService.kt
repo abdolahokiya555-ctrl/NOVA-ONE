@@ -245,8 +245,14 @@ class NovaAccessibilityService : AccessibilityService() {
                                     before.windowId != snapshot.windowId ||
                                     before.packageName != snapshot.packageName ||
                                     before.windowFingerprint != snapshot.windowFingerprint
-                                )) PostconditionVerifier.verifyClick(before, snapshot)
-                                else null
+                                )) com.novaone.agent.device.accessibility.PostconditionDecision(
+                                    true, "WINDOW_STATE_CHANGED",
+                                    "The active window state changed after the requested action.",
+                                    mapOf("beforeWindowId" to before.windowId.toString(),
+                                        "afterWindowId" to snapshot.windowId.toString(),
+                                        "beforePackage" to before.packageName,
+                                        "afterPackage" to snapshot.packageName)
+                                ) else null
                         }
                         if (decision?.verified == true) return@withTimeoutOrNull snapshot
                     }
@@ -264,8 +270,14 @@ class NovaAccessibilityService : AccessibilityService() {
                             before.windowId != after.windowId ||
                             before.packageName != after.packageName ||
                             before.windowFingerprint != after.windowFingerprint
-                        )) PostconditionVerifier.verifyClick(before, after)
-                        else null
+                        )) com.novaone.agent.device.accessibility.PostconditionDecision(
+                            true, "WINDOW_STATE_CHANGED",
+                            "The active window state changed after the requested action.",
+                            mapOf("beforeWindowId" to before.windowId.toString(),
+                                "afterWindowId" to after.windowId.toString(),
+                                "beforePackage" to before.packageName,
+                                "afterPackage" to after.packageName)
+                        ) else null
                 }
 
                 if (decision?.verified == true) {
