@@ -88,10 +88,10 @@ object AgentEngine {
         val launchTarget = when {
             q.contains("افتح تطبيق ") -> q.substringAfter("افتح تطبيق ").trim()
             q.contains("شغل تطبيق ") -> q.substringAfter("شغل تطبيق ").trim()
-            q.startsWith("افتح ") && !hasAny(q, listOf("اعدادات", "واي فاي", "wifi", "بلوتوث", "الكاميرا", "الاشعارات", "الرئيسية")) -> q.removePrefix("افتح ").trim()
-            q.startsWith("شغل ") -> q.removePrefix("شغل ").trim()
-            q.startsWith("سير ل") -> q.removePrefix("سير ل").trim()
-            q.startsWith("مشي ل") -> q.removePrefix("مشي ل").trim()
+            q.startsWith("افتح ") && !hasAny(q, listOf("اعدادات", "واي فاي", "wifi", "wi-fi", "بلوتوث", "الكاميرا", "camera", "الاشعارات", "notifications", "الرئيسية", "الاختصارات السريعة", "لوحة الاختصارات", "quick settings", "quick_settings")) -> q.removePrefix("افتح ").trim()
+            q.startsWith("شغل ") && !hasAny(q, listOf("الكاميرا", "camera", "الاعدادات", "واي فاي", "wifi", "wi-fi", "بلوتوث", "الاشعارات", "الرئيسية")) -> q.removePrefix("شغل ").trim()
+            q.startsWith("سير ل") && !hasAny(q, listOf("الرئيسية", "الاعدادات", "واي فاي", "wifi", "بلوتوث")) -> q.removePrefix("سير ل").trim()
+            q.startsWith("مشي ل") && !hasAny(q, listOf("الرئيسية", "الاعدادات", "واي فاي", "wifi", "بلوتوث")) -> q.removePrefix("مشي ل").trim()
             else -> ""
         }
         val typeText = when {
