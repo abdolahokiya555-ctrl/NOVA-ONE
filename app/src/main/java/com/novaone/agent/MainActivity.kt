@@ -187,6 +187,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(white)
             setHintTextColor(muted)
             setSingleLine(true)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textDirection = View.TEXT_DIRECTION_RTL
             imeOptions = EditorInfo.IME_ACTION_SEND
             background = rounded(0xFF223149.toInt(), 14)
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -276,6 +278,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bubble = TextView(this).apply {
             text = "\$sender\\n\$message"
             textSize = 14f
+            textDirection = View.TEXT_DIRECTION_RTL
+            gravity = Gravity.START
+            setLineSpacing(dp(2).toFloat(), 1.05f)
             setTextColor(if (isUser) 0xFF102033.toInt() else white)
             setPadding(dp(13), dp(10), dp(13), dp(10))
             background = rounded(if (isUser) 0xFFBDEDE4.toInt() else 0xFF223149.toInt(), 17)
