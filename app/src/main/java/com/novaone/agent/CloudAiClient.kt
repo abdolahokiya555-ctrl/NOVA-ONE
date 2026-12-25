@@ -37,7 +37,7 @@ class CloudAiClient(private val context: Context) {
         }
 
         val body = JSONObject().apply {
-            put("system_instruction", JSONObject().put("parts",
+            put("systemInstruction", JSONObject().put("parts",
                 JSONArray().put(JSONObject().put("text", role +
                     " أجب بلغة المستخدم، وكن واضحاً. لا تخترع حقائق أو نتائج تنفيذ."))))
             put("contents", JSONArray().put(JSONObject().apply {
