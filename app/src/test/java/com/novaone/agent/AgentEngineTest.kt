@@ -26,6 +26,20 @@ class AgentEngineTest {
     }
 
     @Test
+    fun autoRoutesWebTasksToBrowserAgent() {
+        val reply = AgentEngine.reply("تصفح موقع وابحث عن معلومات")
+        assertEquals(AgentId.BROWSER, reply.agent)
+        assertEquals(null, reply.action)
+    }
+
+    @Test
+    fun autoRoutesMultiStepTasksToAutomationAgent() {
+        val reply = AgentEngine.reply("نفذ المهمة على عدة خطوات")
+        assertEquals(AgentId.AUTOMATION, reply.agent)
+        assertEquals(null, reply.action)
+    }
+
+    @Test
     fun explicitAgentSelectionWins() {
         val reply = AgentEngine.reply("مرحبا", AgentId.PLANNER)
         assertEquals(AgentId.PLANNER, reply.agent)
