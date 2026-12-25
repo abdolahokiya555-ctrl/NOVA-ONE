@@ -37,7 +37,7 @@
             android:name=".NovaAccessibilityService"
             android:label="NOVA-ONE مساعد التحكم"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
