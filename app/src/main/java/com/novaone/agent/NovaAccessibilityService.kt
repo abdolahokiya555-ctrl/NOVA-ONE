@@ -31,6 +31,9 @@ import com.novaone.agent.device.accessibility.AccessibilityCommand
 import com.novaone.agent.device.accessibility.AccessibilityOperationResult
 import com.novaone.agent.device.accessibility.AccessibilityVerification
 import com.novaone.agent.device.accessibility.GlobalAccessibilityAction
+import com.novaone.agent.device.accessibility.AccessibilityWindowSnapshot
+import com.novaone.agent.device.accessibility.AccessibilityTargetSnapshot
+import com.novaone.agent.device.accessibility.PostconditionVerifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,6 +53,8 @@ class NovaAccessibilityService : AccessibilityService() {
         fun execute(command: String): Boolean = active?.performCommand(command) ?: false
         suspend fun executeVerified(command: AccessibilityCommand): AccessibilityOperationResult? =
             active?.executeVerifiedCommand(command)
+        suspend fun awaitForegroundPackage(packageName: String, timeoutMs: Long): AccessibilityOperationResult? =
+            active?.awaitForegroundPackageInternal(packageName, timeoutMs)
         fun toggleFloatingAssistant(): Boolean {
             val service = active ?: return false
             service.toggleBubble()
@@ -198,17 +203,12 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
     }
-    private data class WindowSnapshot(
-        val windowId: Int,
-        val packageName: String,
-        val fingerprint: String
-    )
-
     private suspend fun executeVerifiedCommand(command: AccessibilityCommand): AccessibilityOperationResult =
         withContext(Dispatchers.Main.immediate) {
             val startedAt = System.currentTimeMillis()
             try {
-                val before = captureWindowSnapshot()
+                val targetText = (command as? AccessibilityCommand.TapText)?.text
+                val before = captureWindowSnapshot(targetText)
                     ?: return@withContext operationFailure(
                         AccessibilityVerification.FAILED,
                         "ACTIVE_WINDOW_UNAVAILABLE",
@@ -232,41 +232,65 @@ class NovaAccessibilityService : AccessibilityService() {
                     )
                 }
 
-                val verified = withTimeoutOrNull(1800L) {
+                val after = withTimeoutOrNull(1800L) {
                     while (true) {
                         delay(100L)
-                        val after = captureWindowSnapshot()
-                        if (after != null && hasObservableChange(command, before, after)) {
-                            return@withTimeoutOrNull after
+                        val snapshot = captureWindowSnapshot(targetText)
+                        val decision = when (command) {
+                            is AccessibilityCommand.TapText -> PostconditionVerifier.verifyClick(before, snapshot)
+                            is AccessibilityCommand.SetFocusedText ->
+                                PostconditionVerifier.verifyTypeText(before, snapshot, command.text)
+                            is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction ->
+                                if (snapshot != null && (
+                                    before.windowId != snapshot.windowId ||
+                                    before.packageName != snapshot.packageName ||
+                                    before.windowFingerprint != snapshot.windowFingerprint
+                                )) PostconditionVerifier.verifyClick(before, snapshot)
+                                else null
                         }
+                        if (decision?.verified == true) return@withTimeoutOrNull snapshot
                     }
                     @Suppress("UNREACHABLE_CODE")
                     null
                 }
 
-                if (verified == null) {
+                val decision = when (command) {
+                    is AccessibilityCommand.TapText ->
+                        PostconditionVerifier.verifyClick(before, after)
+                    is AccessibilityCommand.SetFocusedText ->
+                        PostconditionVerifier.verifyTypeText(before, after, command.text)
+                    is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction ->
+                        if (after != null && (
+                            before.windowId != after.windowId ||
+                            before.packageName != after.packageName ||
+                            before.windowFingerprint != after.windowFingerprint
+                        )) PostconditionVerifier.verifyClick(before, after)
+                        else null
+                }
+
+                if (decision?.verified == true) {
                     AccessibilityOperationResult(
-                        AccessibilityVerification.UNVERIFIED,
-                        "ACTION_ACCEPTED_UNVERIFIED",
-                        "Android accepted the action, but no observable postcondition was detected before timeout.",
+                        AccessibilityVerification.VERIFIED_SUCCESS,
+                        decision.code,
+                        decision.message,
                         true,
                         System.currentTimeMillis(),
-                        mapOf("beforeWindowId" to before.windowId.toString())
+                        decision.evidence + mapOf(
+                            "beforeWindowId" to before.windowId.toString(),
+                            "afterWindowId" to after!!.windowId.toString(),
+                            "beforePackage" to before.packageName,
+                            "afterPackage" to after.packageName
+                        )
                     )
                 } else {
                     AccessibilityOperationResult(
-                        AccessibilityVerification.VERIFIED_SUCCESS,
-                        "ACTION_POSTCONDITION_VERIFIED",
-                        "The accessibility action produced an observable change in the active window.",
+                        AccessibilityVerification.UNVERIFIED,
+                        decision?.code ?: "ACTION_ACCEPTED_UNVERIFIED",
+                        decision?.message ?: "Android accepted the action, but no reliable postcondition was observed.",
                         true,
                         System.currentTimeMillis(),
-                        mapOf(
-                            "beforeWindowId" to before.windowId.toString(),
-                            "afterWindowId" to verified.windowId.toString(),
-                            "beforePackage" to before.packageName,
-                            "afterPackage" to verified.packageName,
-                            "postcondition" to command.javaClass.simpleName
-                        )
+                        mapOf("beforeWindowId" to before.windowId.toString(),
+                            "beforePackage" to before.packageName)
                     )
                 }
             } catch (error: SecurityException) {
@@ -288,6 +312,47 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
 
+    private suspend fun awaitForegroundPackageInternal(
+        expectedPackage: String,
+        timeoutMs: Long
+    ): AccessibilityOperationResult = withContext(Dispatchers.Main.immediate) {
+        if (expectedPackage.isBlank() || timeoutMs <= 0L) {
+            return@withContext operationFailure(
+                AccessibilityVerification.FAILED, "FOREGROUND_VERIFY_ARGUMENT_INVALID",
+                "Expected package and timeout must be valid.", false, System.currentTimeMillis()
+            )
+        }
+        val verified = withTimeoutOrNull(timeoutMs.coerceAtMost(8000L)) {
+            while (true) {
+                delay(100L)
+                val actualPackage = rootInActiveWindow?.packageName?.toString()
+                val decision = PostconditionVerifier.verifyOpenApp(expectedPackage, actualPackage)
+                if (decision.verified) return@withTimeoutOrNull decision
+            }
+            @Suppress("UNREACHABLE_CODE")
+            null
+        }
+        if (verified == null) {
+            AccessibilityOperationResult(
+                AccessibilityVerification.UNVERIFIED,
+                "FOREGROUND_PACKAGE_NOT_VERIFIED",
+                "The launch request was accepted, but the expected package did not become the readable active window before timeout.",
+                true,
+                System.currentTimeMillis(),
+                mapOf("expectedPackage" to expectedPackage)
+            )
+        } else {
+            AccessibilityOperationResult(
+                AccessibilityVerification.VERIFIED_SUCCESS,
+                verified.code,
+                verified.message,
+                true,
+                System.currentTimeMillis(),
+                verified.evidence
+            )
+        }
+    }
+
     private fun operationFailure(
         verification: AccessibilityVerification,
         code: String,
@@ -299,77 +364,48 @@ class NovaAccessibilityService : AccessibilityService() {
         mapOf("startedAt" to startedAt.toString())
     )
 
-    private fun performTap(text: String): Boolean {
-        if (text.isBlank()) return false
-        val root = rootInActiveWindow ?: return false
-        val nodes = root.findAccessibilityNodeInfosByText(text)
-        for (node in nodes) {
-            var candidate: AccessibilityNodeInfo? = node
+    private fun captureWindowSnapshot(targetText: String? = null): AccessibilityWindowSnapshot? {
+        val root = rootInActiveWindow ?: return null
+        val fingerprint = buildString { appendNodeFingerprint(root, this, 0) }
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?.takeIf { it.isEditable }
+            ?.text?.toString()
+        val target = targetText?.let { findClickableTargetSnapshot(root, it) }
+        return AccessibilityWindowSnapshot(
+            root.windowId,
+            root.packageName?.toString().orEmpty(),
+            fingerprint,
+            focused,
+            target
+        )
+    }
+
+    private fun findClickableTargetSnapshot(
+        root: AccessibilityNodeInfo,
+        text: String
+    ): AccessibilityTargetSnapshot? {
+        val matches = root.findAccessibilityNodeInfosByText(text)
+        for (match in matches) {
+            var candidate: AccessibilityNodeInfo? = match
             while (candidate != null) {
                 if (candidate.isClickable && candidate.isEnabled) {
-                    val clicked = candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    if (clicked) return true
+                    val rect = android.graphics.Rect()
+                    candidate.getBoundsInScreen(rect)
+                    return AccessibilityTargetSnapshot(
+                        candidate.viewIdResourceName,
+                        candidate.text?.toString(),
+                        candidate.contentDescription?.toString(),
+                        candidate.isChecked,
+                        candidate.isSelected,
+                        candidate.isEnabled,
+                        candidate.isVisibleToUser,
+                        "${rect.left},${rect.top},${rect.right},${rect.bottom}"
+                    )
                 }
                 candidate = candidate.parent
             }
         }
-        return false
-    }
-
-    private fun performSetText(value: String): Boolean {
-        if (value.isEmpty()) return false
-        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!focused.isEditable || !focused.isEnabled) return false
-        val args = android.os.Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
-        }
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-    }
-
-    private fun performScroll(forward: Boolean): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val target = findScrollable(root) ?: return false
-        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        return target.performAction(action)
-    }
-
-    private fun performGlobal(action: GlobalAccessibilityAction): Boolean = when (action) {
-        GlobalAccessibilityAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
-        GlobalAccessibilityAction.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
-        GlobalAccessibilityAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
-        GlobalAccessibilityAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-        GlobalAccessibilityAction.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        GlobalAccessibilityAction.LOCK_SCREEN -> if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
-        GlobalAccessibilityAction.POWER_DIALOG -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
-    }
-
-    private fun hasObservableChange(
-        command: AccessibilityCommand,
-        before: WindowSnapshot,
-        after: WindowSnapshot
-    ): Boolean = when (command) {
-        is AccessibilityCommand.TapText ->
-            before.windowId != after.windowId || before.fingerprint != after.fingerprint
-        is AccessibilityCommand.SetFocusedText ->
-            after.fingerprint.contains(command.text) &&
-                (before.fingerprint != after.fingerprint || command.text.isNotEmpty())
-        is AccessibilityCommand.Scroll ->
-            before.fingerprint != after.fingerprint || before.windowId != after.windowId
-        is AccessibilityCommand.GlobalAction ->
-            before.windowId != after.windowId || before.packageName != after.packageName
-    }
-
-    private fun captureWindowSnapshot(): WindowSnapshot? {
-        val root = rootInActiveWindow ?: return null
-        val fingerprint = buildString {
-            appendNodeFingerprint(root, this, 0)
-        }
-        return WindowSnapshot(
-            root.windowId,
-            root.packageName?.toString().orEmpty(),
-            fingerprint
-        )
+        return null
     }
 
     private fun appendNodeFingerprint(
