@@ -55,7 +55,7 @@ class AgentEngineTest {
     }
     @Test
     fun deviceAgentRoutesExpandedCommands() {
-        assertEquals("launch:YouTube", AgentEngine.reply("افتح تطبيق YouTube").action)
+        assertEquals("launch:youtube", AgentEngine.reply("افتح تطبيق YouTube").action)
         assertEquals("tap:تسجيل الدخول", AgentEngine.reply("اضغط على تسجيل الدخول").action)
         assertEquals("type:مرحبا", AgentEngine.reply("اكتب في الحقل مرحبا").action)
         assertEquals("scroll_down", AgentEngine.reply("مرر للأسفل").action)
