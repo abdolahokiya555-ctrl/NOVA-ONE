@@ -19,7 +19,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -453,6 +452,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startOnDeviceSpeechRecognition() {
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             Toast.makeText(this, "التعرف الصوتي المحلي بالعربية غير متاح على هذا الجهاز. استعمل زر الميكروفون يدوياً أو فعّل حزمة صوت محلية مدعومة.", Toast.LENGTH_LONG).show()
+            resumeWakeService()
             return
         }
         runCatching { wakeRecognizer?.destroy() }
