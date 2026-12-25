@@ -159,7 +159,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = Typeface.DEFAULT_BOLD
         })
         statusCard.addView(TextView(this).apply {
-            text = "تحكم بالهاتف، وكلاء متخصصون، ومحادثة صوتية في واجهة واحدة."
+            text = "تحكم بموافقتك • وكلاء متخصصون • ذكاء محلي أو سحابي."
             textSize = 11f
             setTextColor(muted)
         })
