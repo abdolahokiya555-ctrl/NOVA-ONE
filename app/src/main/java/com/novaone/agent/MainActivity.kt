@@ -134,7 +134,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(panel, 18)
         }
         statusCard.addView(TextView(this).apply {
-            text = "●  المحرك المحلي نشيط"
+            text = "●  محرك المهارات المحلية نشيط"
             textSize = 14f
             setTextColor(accent)
             typeface = Typeface.DEFAULT_BOLD
@@ -348,8 +348,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 useModel -> "NOVA AI • كيعالج الطلب محلياً..."
                 else -> "${reply.agent.title} • ${reply.agent.subtitle}"
             }
-            val answer = when {
-                canUseCloud -> runCatching {
+            val answer = if (canUseCloud) {
+                val cloudResult = runCatching {
                     val contextHistory = if (cloudPrefs.getBoolean("share_context", false)) {
                         val saved = ConversationMemory.load(this@MainActivity).takeLast(8)
                         if (saved.lastOrNull()?.speaker == "أنت" && saved.lastOrNull()?.message == message) {
@@ -359,10 +359,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     } else emptyList()
                     withContext(Dispatchers.IO) { cloudAi.reply(message, reply.agent, contextHistory) }
-                }.getOrElse { "تعذر الاتصال بالذكاء السحابي: ${it.message ?: "خطأ غير معروف"}" }
-                useModel -> runCatching { localAi.reply(message, reply.agent) }
+                }
+                cloudResult.getOrNull() ?: if (useModel) {
+                    agentStatus.text = "Gemini تعذر • التحويل تلقائياً إلى النموذج المحلي..."
+                    runCatching { localAi.reply(message, reply.agent) }.getOrElse {
+                        "تعذر الذكاء السحابي والمحلي. السحابي: ${cloudResult.exceptionOrNull()?.message ?: "خطأ غير معروف"}؛ المحلي: ${it.message ?: "خطأ غير معروف"}"
+                    }
+                } else {
+                    "تعذر الاتصال بالذكاء السحابي: ${cloudResult.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+                }
+            } else if (useModel) {
+                runCatching { localAi.reply(message, reply.agent) }
                     .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
-                else -> reply.text
+            } else {
+                reply.text
             }
             addMessage(reply.agent.title, answer)
             performLocalAction(reply.action)
