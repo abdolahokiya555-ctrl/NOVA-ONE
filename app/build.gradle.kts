@@ -37,5 +37,9 @@ dependencies {
     // Official Google AI Edge on-device language-model runtime.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
+    // Local keyword spotting. Microphone audio is processed on-device.
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+
     testImplementation("junit:junit:4.13.2")
 }
