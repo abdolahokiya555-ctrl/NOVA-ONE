@@ -409,7 +409,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         )
                     } catch (error: android.content.IntentSender.SendIntentException) {
                         driveButton.isEnabled = true
-                        Toast.makeText(this, "تعذر فتح موافقة Google: \${error.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "تعذر فتح موافقة Google: ${error.message}", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     acceptDriveAuthorization(authorization.accessToken.orEmpty())
@@ -417,7 +417,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             .addOnFailureListener { error ->
                 driveButton.isEnabled = true
-                Toast.makeText(this, "تعذر ربط Google Drive: \${error.message ?: "خطأ تفويض"}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "تعذر ربط Google Drive: ${error.message ?: "خطأ تفويض"}", Toast.LENGTH_LONG).show()
             }
     }
 
@@ -437,7 +437,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (error: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "فشل تجهيز Google Drive: \${error.message ?: "خطأ غير معروف"}",
+                    "فشل تجهيز Google Drive: ${error.message ?: "خطأ غير معروف"}",
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
@@ -485,7 +485,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             )
                         }
                         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                        temporary = File(cacheDir, "nova-conversation-backup-\$stamp.json")
+                        temporary = File(cacheDir, "nova-conversation-backup-$stamp.json")
                         temporary!!.writeText(array.toString(2), Charsets.UTF_8)
                         val uploaded = driveStorage.uploadFile(
                             accessToken = accessToken,
@@ -496,13 +496,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         )
                         Toast.makeText(
                             this@MainActivity,
-                            "تم رفع النسخة: \${uploaded.name}",
+                            "تم رفع النسخة: ${uploaded.name}",
                             Toast.LENGTH_LONG
                         ).show()
                     } catch (error: Exception) {
                         Toast.makeText(
                             this@MainActivity,
-                            "فشل رفع النسخة: \${error.message ?: "خطأ غير معروف"}",
+                            "فشل رفع النسخة: ${error.message ?: "خطأ غير معروف"}",
                             Toast.LENGTH_LONG
                         ).show()
                     } finally {
@@ -527,7 +527,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val labels = files.map { file ->
                     val size = file.size?.let { String.format(Locale.US, "%.1f MB", it / 1048576.0) } ?: "الحجم غير معروف"
-                    "\${file.name} • \$size"
+                    "${file.name} • $size"
                 }.toTypedArray()
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("ملفات Google Drive")
@@ -539,7 +539,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (error: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "تعذر قراءة ملفات Drive: \${error.message ?: "خطأ غير معروف"}",
+                    "تعذر قراءة ملفات Drive: ${error.message ?: "خطأ غير معروف"}",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -575,13 +575,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 driveStorage.downloadFile(accessToken, folderId, storedFile.id, destination)
                 Toast.makeText(
                     this@MainActivity,
-                    "تم التنزيل إلى: \${destination.absolutePath}",
+                    "تم التنزيل إلى: ${destination.absolutePath}",
                     Toast.LENGTH_LONG
                 ).show()
             } catch (error: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "فشل تنزيل الملف: \${error.message ?: "خطأ غير معروف"}",
+                    "فشل تنزيل الملف: ${error.message ?: "خطأ غير معروف"}",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -595,7 +595,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ) {
         AlertDialog.Builder(this)
             .setTitle("حذف ملف من Google Drive")
-            .setMessage("سيتم حذف «\${storedFile.name}» نهائياً من مجلد NOVA-ONE. لا يمكن استرجاعه من سلة المهملات بعد هذا الحذف.")
+            .setMessage("سيتم حذف «${storedFile.name}» نهائياً من مجلد NOVA-ONE. لا يمكن استرجاعه من سلة المهملات بعد هذا الحذف.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حذف نهائياً") { _, _ ->
                 activityScope.launch {
@@ -605,7 +605,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } catch (error: Exception) {
                         Toast.makeText(
                             this@MainActivity,
-                            "فشل حذف الملف: \${error.message ?: "خطأ غير معروف"}",
+                            "فشل حذف الملف: ${error.message ?: "خطأ غير معروف"}",
                             Toast.LENGTH_LONG
                         ).show()
                     }
