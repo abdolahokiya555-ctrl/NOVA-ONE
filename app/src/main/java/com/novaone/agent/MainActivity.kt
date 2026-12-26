@@ -402,35 +402,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> AgentEngine.reply(message, selectedAgent)
         }
 
+        val routedActions = reply.actions.ifEmpty { listOfNotNull(reply.action) }
+        val isDevicePlanningRequest = routedActions.isEmpty() &&
+            (selectedAgent == AgentId.AUTO || selectedAgent == AgentId.DEVICE) &&
+            AndroidActionRouter.looksLikeDeviceCommand(message)
+        val displayAgent = if (isDevicePlanningRequest) AgentId.DEVICE else reply.agent
+
         activityScope.launch {
             messageQueueMutex.withLock {
             val canUseModel = !isLocalUtility && reply.action == null &&
-                reply.agent != AgentId.DEVICE
+                (reply.agent != AgentId.DEVICE || isDevicePlanningRequest)
             val geminiKey = if (canUseModel) geminiCredentials.readApiKey() else null
             val useGemini = !geminiKey.isNullOrBlank()
-            val useLocalModel = canUseModel && !useGemini && localAi.isReady()
+            val useLocalModel = canUseModel && !useGemini && !isDevicePlanningRequest && localAi.isReady()
             agentStatus.text = when {
-                useGemini -> "Google AI Studio • ${AgentModelRouter.modelFor(reply.agent, message)}"
+                useGemini && isDevicePlanningRequest ->
+                    "Google AI Studio • تخطيط أمر الهاتف"
+                useGemini -> "Google AI Studio • ${AgentModelRouter.modelFor(displayAgent, message)}"
                 useLocalModel -> "NOVA AI • كيعالج الطلب محلياً..."
-                else -> "${reply.agent.title} • ${reply.agent.subtitle}"
+                isDevicePlanningRequest -> "وكيل الهاتف • خاص ربط نموذج Gemini لتفسير هاد الصيغة"
+                else -> "${displayAgent.title} • ${displayAgent.subtitle}"
             }
+
+            var modelPlannedActions = emptyList<String>()
             val answer = when {
+                useGemini && isDevicePlanningRequest -> {
+                    runCatching {
+                        geminiClient.planDeviceActions(
+                            apiKey = geminiKey!!,
+                            model = AgentModelRouter.modelFor(AgentId.DEVICE, message),
+                            userMessage = message
+                        )
+                    }.fold(
+                        onSuccess = { interpretation ->
+                            modelPlannedActions = interpretation.actions
+                            if (interpretation.actions.isNotEmpty()) {
+                                "فهمت الطلب. غادي ننفذ ${interpretation.actions.size} خطوات بالترتيب ونتحقق من كل خطوة."
+                            } else {
+                                interpretation.clarification ?: "الطلب محتاج توضيح قبل التنفيذ."
+                            }
+                        },
+                        onFailure = { error ->
+                            "تعذر تحليل أمر الهاتف: ${error.message ?: "تحقق من اتصال Gemini والمفتاح."}"
+                        }
+                    )
+                }
                 useGemini -> runCatching {
                     geminiClient.generate(
                         apiKey = geminiKey!!,
-                        model = AgentModelRouter.modelFor(reply.agent, message),
-                        agent = reply.agent,
+                        model = AgentModelRouter.modelFor(displayAgent, message),
+                        agent = displayAgent,
                         userMessage = message
                     )
                 }.getOrElse {
-                    "خطأ في Google AI Studio: ${it.message ?: "تعذر الاتصال بالنموذج."}"
+                    "تعذر الاتصال بـ Google AI Studio: ${it.message ?: "تحقق من الاتصال والمفتاح."}"
                 }
-                useLocalModel -> runCatching { localAi.reply(message, reply.agent) }
-                    .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
+                useLocalModel -> runCatching { localAi.reply(message, displayAgent) }
+                    .getOrElse { "تعذر تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
+                isDevicePlanningRequest ->
+                    "هاد الأمر محتاج ربط Google AI Studio باش نفسروه لخطة آمنة. الأوامر المعروفة محلياً باقية خدامة."
                 else -> reply.text
             }
-            addMessage(reply.agent.title, answer)
-            val plannedActions = reply.actions.ifEmpty { listOfNotNull(reply.action) }
+            addMessage(displayAgent.title, answer)
+            val plannedActions = routedActions.ifEmpty { modelPlannedActions }
             performLocalActions(plannedActions)
             speak(answer)
             }
