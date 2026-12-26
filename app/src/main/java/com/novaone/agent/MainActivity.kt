@@ -41,6 +41,10 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    companion object {
+        const val EXTRA_PENDING_COMMAND = "com.novaone.agent.extra.PENDING_COMMAND"
+    }
+
     private lateinit var transcript: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
@@ -85,6 +89,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 saved.forEach { entry -> addMessage(entry.speaker, entry.message) }
                 restoringHistory = false
             }
+            consumePendingCommand(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumePendingCommand(intent)
+    }
+
+    private fun consumePendingCommand(incoming: Intent?) {
+        val command = incoming?.getStringExtra(EXTRA_PENDING_COMMAND)?.trim()
+        incoming?.removeExtra(EXTRA_PENDING_COMMAND)
+        if (!command.isNullOrBlank() && ::input.isInitialized) {
+            input.setText(command)
+            sendMessage()
         }
     }
 
