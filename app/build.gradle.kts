@@ -33,6 +33,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
 
     // Official Google AI Edge on-device language-model runtime.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
