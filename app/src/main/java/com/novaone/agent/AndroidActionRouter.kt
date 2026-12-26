@@ -20,7 +20,7 @@ object AndroidActionRouter {
      */
     fun routeSequence(message: String): List<String> {
         val youtubeSearch = Regex(
-            "^\\\\s*(?:افتح|فتح|شغل|open|launch)\\\\s+(?:تطبيق\\\\s+)?(?:يوتيوب|youtube)\\\\s*(?:ثم\\\\s*|و\\\\s*)?(?:ابحث عن|قلب على|search for)\\\\s+(.+)$",
+            "^\\s*(?:افتح|فتح|شغل|open|launch)\\s+(?:تطبيق\\s+)?(?:يوتيوب|youtube)\\s*(?:ثم\\s*|و\\s*)?(?:ابحث عن|قلب على|search for)\\s+(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(message.trim())
         if (youtubeSearch != null) {
@@ -31,7 +31,7 @@ object AndroidActionRouter {
             return emptyList()
         }
 
-        val separators = Regex("\\\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\\\s*", RegexOption.IGNORE_CASE)
+        val separators = Regex("\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\s*", RegexOption.IGNORE_CASE)
         if (!separators.containsMatchIn(message)) {
             return route(message)?.let(::listOf).orEmpty()
         }
