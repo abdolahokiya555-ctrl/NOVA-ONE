@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -55,6 +56,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var aiButton: Button
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private val geminiCredentials by lazy { GeminiCredentialStore(applicationContext) }
+    private val huggingFaceCredentials by lazy { HuggingFaceCredentialStore(applicationContext) }
     private val geminiClient by lazy { GeminiInteractionsClient(applicationContext) }
     private lateinit var geminiButton: Button
     private lateinit var driveButton: Button
@@ -720,12 +722,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("تحميل نموذج الذكاء الاصطناعي")
-            .setMessage("حجم النموذج حوالي 584 MB. التشغيل المحلي موصى به لأجهزة بذاكرة RAM لا تقل عن 6 GB؛ التطبيق سيتحقق من الذاكرة قبل التهيئة. غادي يتحمل مرة واحدة ويتخزن فالهاتف. راجع شروط استعمال Gemma قبل التحميل، واستعمل Wi-Fi إذا كان حجم البيانات مهم بالنسبة ليك.")
+        showHuggingFaceDownloadDialog()
+    }
+
+    private fun showHuggingFaceDownloadDialog() {
+        val tokenInput = EditText(this).apply {
+            hint = if (huggingFaceCredentials.hasToken()) {
+                "اتركه فارغاً لاستعمال الرمز المحفوظ"
+            } else {
+                "رمز قراءة Hugging Face (hf_...)"
+            }
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("تحميل Gemma • وصول المستودع")
+            .setMessage(
+                "حجم الملف 584 MB. تنزيل هذا النموذج يتطلب قبول شروط ترخيص Gemma على صفحة المصدر واستعمال رمز Hugging Face بصلاحية قراءة فقط. سيُحفظ الرمز مشفراً داخل Android Keystore ويُرسل فقط إلى Hugging Face أثناء تنزيل النموذج. لا ترسل رمزك في المحادثة أو لأي شخص.\n\nالحد الأدنى الموصى به من ناشر النموذج هو 6 GB RAM؛ سيتحقق NOVA من ذاكرة الجهاز قبل التشغيل."
+            )
+            .setView(tokenInput)
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("تحميل") { _, _ -> downloadAndActivateAi() }
-            .show()
+            .setNeutralButton("صفحة Gemma والشروط") { _, _ ->
+                runCatching {
+                    startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT")
+                        )
+                    )
+                }.onFailure {
+                    Toast.makeText(this, "تعذر فتح صفحة النموذج.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setPositiveButton("حفظ الرمز والتنزيل", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val entered = tokenInput.text.toString().trim()
+                try {
+                    if (entered.isNotEmpty()) huggingFaceCredentials.saveToken(entered)
+                    if (huggingFaceCredentials.readToken().isNullOrBlank()) {
+                        tokenInput.error = "أدخل رمز قراءة صالحاً بعد قبول شروط Gemma."
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    downloadAndActivateAi()
+                } catch (error: Exception) {
+                    tokenInput.error = error.message ?: "تعذر حفظ رمز الوصول."
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun downloadAndActivateAi() {
@@ -733,7 +781,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activityScope.launch {
             try {
                 aiStatus.text = "جاري تنزيل النموذج..."
-                localAi.downloadModel { progress ->
+                localAi.downloadModel(huggingFaceCredentials.readToken().orEmpty()) { progress ->
                     runOnUiThread { aiStatus.text = "تحميل النموذج: $progress%" }
                 }
                 aiStatus.text = "اكتمل التنزيل. جاري تهيئة محرك الذكاء الاصطناعي..."
