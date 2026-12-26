@@ -24,9 +24,12 @@ class AndroidActionRouterTest {
 
     @Test fun routesExplicitCrossAppAccessibilityCommands() {
         assertEquals("a11y:click:تسجيل الدخول", AndroidActionRouter.route("اضغط على تسجيل الدخول"))
+        assertEquals("a11y:click:تسجيل الدخول", AndroidActionRouter.route("انقر على تسجيل الدخول"))
         assertEquals("a11y:type:مرحبا بك", AndroidActionRouter.route("اكتب في الحقل: مرحبا بك"))
         assertEquals("a11y:scroll:forward", AndroidActionRouter.route("مرر لتحت"))
+        assertEquals("a11y:scroll:forward", AndroidActionRouter.route("مرر للأسفل"))
         assertEquals("a11y:scroll:backward", AndroidActionRouter.route("مرر لفوق"))
+        assertEquals("a11y:scroll:backward", AndroidActionRouter.route("مرر للأعلى"))
         assertEquals("a11y:swipe:left", AndroidActionRouter.route("اسحب لليسار"))
         assertEquals("a11y:back", AndroidActionRouter.route("رجع للخلف"))
     }
