@@ -191,7 +191,7 @@ class GeminiInteractionsClient(context: Context) {
                 append("Do not invent app names, visible labels, or text. If a required target is unclear, set understood=false, actions=[], and ask one short clarification. ")
                 append("Never plan access to pornography, gambling, alcohol, nicotine, recreational drugs, or other age-restricted services. ")
                 append("Never return code, shell commands, URLs to install apps, or actions outside the allowed list. ")
-                append("\\nUser request: ")
+                append("\nUser request: ")
                 append(userMessage)
             }
 
