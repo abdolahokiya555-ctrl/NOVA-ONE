@@ -20,7 +20,7 @@ class AndroidTaskActionRuntime(
 
     private data class LaunchTarget(val intent: Intent, val expectedPackage: String?)
 
-    private val revisionBeforeAction = ConcurrentHashMap<String, Long>()
+    private val stateBeforeAction = ConcurrentHashMap<String, AccessibilityWindowState>()
     private val launchPackages = ConcurrentHashMap<String, String>()
 
     override suspend fun confirm(step: TaskStep): Boolean =
@@ -85,7 +85,7 @@ class AndroidTaskActionRuntime(
     }
 
     override suspend fun perform(step: TaskStep): RuntimeCheck {
-        revisionBeforeAction[step.id] = NovaAccessibilityService.screenRevision()
+        stateBeforeAction[step.id] = currentWindowState()
         val result = when (step.action) {
             DeviceAction.LAUNCH_APP -> {
                 val target = resolveLaunchTarget(step.argument)
@@ -130,7 +130,7 @@ class AndroidTaskActionRuntime(
                 RuntimeCheck(true, "Waiting for requested state")
         }
         if (!result.succeeded) {
-            revisionBeforeAction.remove(step.id)
+            stateBeforeAction.remove(step.id)
             launchPackages.remove(step.id)
         }
         return result
@@ -165,7 +165,7 @@ class AndroidTaskActionRuntime(
                 val opened = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
                     val active = NovaAccessibilityService.activeWindowPackage()
                     if (expected.isNullOrBlank()) {
-                        NovaAccessibilityService.screenRevision() > (revisionBeforeAction[step.id] ?: Long.MAX_VALUE)
+                        hasSemanticWindowChange(step.id)
                     } else {
                         active == expected || active?.startsWith("$expected.") == true
                     }
@@ -178,21 +178,29 @@ class AndroidTaskActionRuntime(
             DeviceAction.SWIPE,
             DeviceAction.GO_BACK,
             DeviceAction.PRESS_IME_ACTION -> {
-                val before = revisionBeforeAction[step.id] ?: -1L
                 val changed = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
-                    val current = NovaAccessibilityService.screenRevision()
-                    before >= 0L && current > before
+                    hasSemanticWindowChange(step.id)
                 }
-                RuntimeCheck(changed, if (changed) "Accessibility reported a screen update after the action" else "Action was dispatched but no screen update was observed")
+                RuntimeCheck(changed, if (changed) "Accessible window content or package changed after the action" else "Action was dispatched, but no semantic window change was observed")
             }
             }
         } finally {
-            revisionBeforeAction.remove(step.id)
+            stateBeforeAction.remove(step.id)
             launchPackages.remove(step.id)
         }
     }
 
 
+
+    private fun currentWindowState(): AccessibilityWindowState = AccessibilityWindowState(
+        packageName = NovaAccessibilityService.activeWindowPackage(),
+        fingerprint = NovaAccessibilityService.activeWindowFingerprint()
+    )
+
+    private fun hasSemanticWindowChange(stepId: String): Boolean {
+        val before = stateBeforeAction[stepId] ?: return false
+        return AccessibilityStateVerifier.hasChanged(before, currentWindowState())
+    }
 
     private suspend fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
         val deadline = System.nanoTime() + timeoutMs.coerceIn(1_000L, 60_000L) * 1_000_000L
