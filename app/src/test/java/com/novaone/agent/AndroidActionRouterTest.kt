@@ -15,6 +15,12 @@ class AndroidActionRouterTest {
         assertEquals("app:chrome", AndroidActionRouter.route("افتح كروم"))
     }
 
+    @Test fun identifiesUnparsedDeviceCommandsForModelPlanning() {
+        assertTrue(AndroidActionRouter.looksLikeDeviceCommand("افتح يوتيوب وابحث عن دروس Kotlin"))
+        assertTrue(AndroidActionRouter.looksLikeDeviceCommand("please open Chrome and search for weather"))
+        assertTrue(!AndroidActionRouter.looksLikeDeviceCommand("شنو هو يوتيوب؟"))
+    }
+
     @Test fun handlesQuotedTargetsContainingApostrophes() {
         assertEquals(
             "a11y:click:I'm ready",
