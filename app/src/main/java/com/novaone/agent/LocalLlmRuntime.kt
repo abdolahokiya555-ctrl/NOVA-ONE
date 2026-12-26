@@ -30,7 +30,7 @@ class LocalLlmRuntime(context: Context) {
         const val MODEL_SIZE_LABEL = "584 MB"
         private const val EXPECTED_MODEL_BYTES = 584_417_280L
         private const val MODEL_URL =
-            "https://huggingface.co/On-device/Gemma3-1B-IT-litert-lm/resolve/main/gemma3-1b-it-int4.litertlm?download=true"
+            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/42d538a932e8d5b12e6b3b455f5572560bd60b2c/gemma3-1b-it-int4.litertlm?download=true"
         private const val MODEL_NAME = "gemma3-1b-it-int4.litertlm"
     }
 
