@@ -13,19 +13,52 @@ enum class AgentId(val title: String, val subtitle: String) {
 data class AgentReply(
     val agent: AgentId,
     val text: String,
-    val action: String? = null
+    val action: String? = null,
+    val actions: List<String> = emptyList()
 )
 
 /**
- * Offline skill router. It deliberately does not pretend to be a generative AI.
- * Replace the reply provider behind this boundary when a tested on-device LLM
- * is added. No user message is sent to a server.
+ * Local intent router for specialist agents and explicit Android commands.
+ * It never sends prompts or interprets arbitrary model output as a device action.
+ * MainActivity selects an optional configured model provider for ordinary replies.
  */
 object AgentEngine {
     fun allAgents(): List<AgentId> = AgentId.values().toList()
 
     fun reply(message: String, selected: AgentId = AgentId.AUTO): AgentReply {
         val q = normalize(message)
+        val explicitActions = AndroidActionRouter.routeSequence(message)
+        if (explicitActions.isNotEmpty() && (selected == AgentId.AUTO || selected == AgentId.DEVICE)) {
+            val explicitPhoneCommand = explicitActions.first()
+            val label = explicitPhoneCommand.substringAfter(':')
+            val response = when {
+                explicitPhoneCommand.startsWith("app_search:") -> "غادي نقلب على التطبيق المثبت باسم: ${explicitPhoneCommand.substringAfter(':')}."
+                explicitPhoneCommand.startsWith("a11y:click:") -> {
+                    val target = explicitPhoneCommand.substringAfterLast(':')
+                    if (DeviceActionRiskPolicy.requiresConfirmation(DeviceAction.CLICK_LABEL, target)) {
+                        "هاد الخطوة حساسة وغادي نطلب تأكيدك قبل الضغط على: $target."
+                    } else {
+                        "غادي نضغط على: $target، ونتحقق من تغير الشاشة."
+                    }
+                }
+                explicitPhoneCommand.startsWith("a11y:type:") -> "غادي نكتب النص في خانة الإدخال النشيطة، بلا ما نرسل أي رسالة."
+                explicitPhoneCommand == "a11y:ime_enter" -> "غادي ننفذ البحث من لوحة المفاتيح، ماشي إرسال رسالة."
+                explicitPhoneCommand == "a11y:scroll:forward" -> "غادي نمرر الشاشة لتحت."
+                explicitPhoneCommand == "a11y:scroll:backward" -> "غادي نمرر الشاشة لفوق."
+                explicitPhoneCommand.startsWith("a11y:swipe:") -> "غادي ننفذ حركة السحب المطلوبة."
+                explicitPhoneCommand == "a11y:back" -> "غادي نرجع للشاشة السابقة."
+                label == "youtube" -> "غادي نفتح YouTube."
+                label == "whatsapp" -> "غادي نفتح WhatsApp."
+                label == "instagram" -> "غادي نفتح Instagram."
+                label == "tiktok" -> "غادي نفتح TikTok."
+                label == "telegram" -> "غادي نفتح Telegram."
+                label == "chrome" -> "غادي نفتح Chrome."
+                label == "camera" -> "غادي نفتح الكاميرا."
+                label == "dialer" -> "غادي نفتح لوحة الاتصال فقط، بلا إجراء مكالمة."
+                else -> "غادي ننفذ الخطوات بالترتيب، ونتحقق من كل خطوة قبل الانتقال للي بعدها."
+            }
+            return AgentReply(AgentId.DEVICE, response, explicitPhoneCommand, explicitActions)
+        }
         val agent = if (selected == AgentId.AUTO) detectAgent(q) else selected
 
         return when (agent) {
@@ -65,17 +98,17 @@ object AgentEngine {
 
     private fun deviceReply(q: String): AgentReply {
         val action = when {
-            hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "wifi"
-            hasAny(q, listOf("بلوتوث", "bluetooth")) -> "bluetooth"
-            hasAny(q, listOf("الكاميرا", "camera")) -> "camera"
-            hasAny(q, listOf("اعدادات", "settings")) -> "settings"
+            hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "settings:wifi"
+            hasAny(q, listOf("بلوتوث", "bluetooth")) -> "settings:bluetooth"
+            hasAny(q, listOf("الكاميرا", "camera")) -> "app:camera"
+            hasAny(q, listOf("اعدادات", "settings")) -> "settings:main"
             else -> null
         }
         val response = when (action) {
-            "wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
-            "bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
-            "camera" -> "غادي نفتح تطبيق الكاميرا."
-            "settings" -> "غادي نفتح إعدادات الهاتف."
+            "settings:wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
+            "settings:bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
+            "app:camera" -> "غادي نفتح تطبيق الكاميرا."
+            "settings:main" -> "غادي نفتح إعدادات الهاتف."
             else -> "أنا وكيل الهاتف. الأوامر المتاحة دابا: فتح إعدادات Wi-Fi وBluetooth، الإعدادات العامة، والكاميرا. ما كنبدل حتى إعداد حساس بلا موافقتك."
         }
         return AgentReply(AgentId.DEVICE, response, action)

@@ -28,9 +28,9 @@ import java.util.concurrent.Executors
 class LocalLlmRuntime(context: Context) {
     companion object {
         const val MODEL_SIZE_LABEL = "584 MB"
-        private const val MIN_MODEL_BYTES = 500L * 1024L * 1024L
+        private const val EXPECTED_MODEL_BYTES = 584_417_280L
         private const val MODEL_URL =
-            "https://huggingface.co/On-device/Gemma3-1B-IT-litert-lm/resolve/main/gemma3-1b-it-int4.litertlm?download=true"
+            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/42d538a932e8d5b12e6b3b455f5572560bd60b2c/gemma3-1b-it-int4.litertlm?download=true"
         private const val MODEL_NAME = "gemma3-1b-it-int4.litertlm"
     }
 
@@ -48,15 +48,27 @@ class LocalLlmRuntime(context: Context) {
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
 
-    fun isModelInstalled(): Boolean = modelFile.isFile && modelFile.length() >= MIN_MODEL_BYTES
+    fun isModelInstalled(): Boolean = modelFile.isFile && modelFile.length() == EXPECTED_MODEL_BYTES
     fun isReady(): Boolean = engine != null && conversation != null
 
-    suspend fun downloadModel(onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun downloadModel(accessToken: String, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        val token = accessToken.trim()
+        require(token.startsWith("hf_") && token.length in 20..512) {
+            "رمز Hugging Face للقراءة غير موجود أو غير صالح."
+        }
+        modelDirectory.mkdirs()
+        val backup = File(modelDirectory, "$MODEL_NAME.previous")
+        if (!isModelInstalled() && backup.isFile && backup.length() == EXPECTED_MODEL_BYTES) {
+            if (modelFile.exists()) modelFile.delete()
+            check(backup.renameTo(modelFile)) {
+                "تم العثور على نسخة Gemma احتياطية صالحة لكن تعذر استرجاعها."
+            }
+        }
         if (isModelInstalled()) {
+            if (backup.exists()) backup.delete()
             onProgress(100)
             return@withContext
         }
-        modelDirectory.mkdirs()
         val partial = File(modelDirectory, "$MODEL_NAME.part")
         partial.delete()
 
@@ -65,11 +77,15 @@ class LocalLlmRuntime(context: Context) {
             readTimeout = 60_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "NOVA-ONE-Android")
+            setRequestProperty("Authorization", "Bearer $token")
         }
 
         try {
             connection.connect()
             val status = connection.responseCode
+            check(status !in 401..403) {
+                "رفض Hugging Face الوصول إلى Gemma. تأكد أنك قبلت شروط ترخيص Gemma لهذا المستودع وأن رمز القراءة يملك صلاحية الوصول إليه."
+            }
             check(status in 200..299) { "تعذر تنزيل النموذج (HTTP $status)." }
             val expectedBytes = connection.contentLengthLong
             connection.inputStream.use { input ->
@@ -91,14 +107,21 @@ class LocalLlmRuntime(context: Context) {
             }
 
             val actualBytes = partial.length()
-            check(actualBytes >= MIN_MODEL_BYTES) {
-                "الملف ناقص أو غير صالح: الحجم المحمّل ${actualBytes / (1024 * 1024)} MB."
+            check(actualBytes == EXPECTED_MODEL_BYTES) {
+                "حجم ملف Gemma غير مطابق للنسخة الرسمية المتوقعة (584,417,280 bytes). الملف الحالي ${actualBytes} bytes."
             }
             if (expectedBytes > 0L) {
-                check(actualBytes == expectedBytes) { "اكتمل التنزيل بحجم غير متطابق. أعد المحاولة." }
+                check(actualBytes == expectedBytes) { "اكتمل التنزيل بحجم غير متطابق مع خادم الاستضافة. أعد المحاولة." }
             }
-            if (modelFile.exists()) modelFile.delete()
-            check(partial.renameTo(modelFile)) { "تعذر حفظ ملف النموذج في تخزين التطبيق." }
+            if (backup.exists()) backup.delete()
+            if (modelFile.exists()) {
+                check(modelFile.renameTo(backup)) { "تعذر حفظ النسخة السابقة قبل استبدالها." }
+            }
+            if (!partial.renameTo(modelFile)) {
+                if (backup.exists()) backup.renameTo(modelFile)
+                error("تعذر حفظ ملف النموذج في تخزين التطبيق.")
+            }
+            backup.delete()
             onProgress(100)
         } catch (error: Throwable) {
             partial.delete()
@@ -119,10 +142,8 @@ class LocalLlmRuntime(context: Context) {
                 cacheDir = appContext.cacheDir.absolutePath
             )
         )
-        var initialized = false
         try {
             candidate.initialize()
-            initialized = true
             val session = candidate.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(
@@ -136,7 +157,8 @@ class LocalLlmRuntime(context: Context) {
             engine = candidate
             conversation = session
         } catch (error: Throwable) {
-            if (initialized) runCatching { candidate.close() }
+            // Close even after a partial initialize failure to release native allocations.
+            runCatching { candidate.close() }
             throw error
         }
     }
@@ -152,7 +174,7 @@ class LocalLlmRuntime(context: Context) {
         }
         val prompt = "$role\nرسالة المستخدم: $userMessage"
         val answer = StringBuilder()
-        activeConversation.sendMessageAsync(prompt).collect { message ->
+        activeConversation.sendMessageStream(prompt).collect { message ->
             answer.append(message.toString())
         }
         answer.toString().trim().ifBlank { "ما قدرتش نولد جواب لهاد الطلب. جرب صياغة أخرى." }

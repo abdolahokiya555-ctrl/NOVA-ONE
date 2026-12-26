@@ -9,7 +9,7 @@ class AgentEngineTest {
     fun autoRoutesWifiToDeviceAgent() {
         val reply = AgentEngine.reply("افتح إعدادات الواي فاي")
         assertEquals(AgentId.DEVICE, reply.agent)
-        assertEquals("wifi", reply.action)
+        assertEquals("settings:wifi", reply.action)
     }
 
     @Test
