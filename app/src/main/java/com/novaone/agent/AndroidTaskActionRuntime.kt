@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.provider.Settings
-import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.ConcurrentHashMap
@@ -22,7 +21,7 @@ class AndroidTaskActionRuntime(
     private data class LaunchTarget(val intent: Intent, val expectedPackage: String?)
 
     private val revisionBeforeAction = ConcurrentHashMap<String, Long>()
-    private val launchPackages = ConcurrentHashMap<String, String?>()
+    private val launchPackages = ConcurrentHashMap<String, String>()
 
     override suspend fun confirm(step: TaskStep): Boolean =
         suspendCancellableCoroutine { continuation ->
@@ -65,10 +64,14 @@ class AndroidTaskActionRuntime(
             }
             DeviceAction.INSPECT_WINDOW ->
                 RuntimeCheck(!NovaAccessibilityService.activeWindowPackage().isNullOrBlank(), "No active accessible window")
-            DeviceAction.CLICK_LABEL ->
-                RuntimeCheck(NovaAccessibilityService.isLabelVisible(step.argument), "Target label is not visible")
-            DeviceAction.SET_FOCUSED_TEXT ->
-                RuntimeCheck(NovaAccessibilityService.hasSafeFocusedField(), "No safe editable field is focused")
+            DeviceAction.CLICK_LABEL -> {
+                val visible = waitUntil(2_500L) { NovaAccessibilityService.isLabelVisible(step.argument) }
+                RuntimeCheck(visible, "Target label is not visible")
+            }
+            DeviceAction.SET_FOCUSED_TEXT -> {
+                val ready = waitUntil(2_500L) { NovaAccessibilityService.hasSafeFocusedField() }
+                RuntimeCheck(ready, "No safe editable field is focused")
+            }
             DeviceAction.SCROLL_FORWARD,
             DeviceAction.SCROLL_BACKWARD,
             DeviceAction.SWIPE,
@@ -84,7 +87,7 @@ class AndroidTaskActionRuntime(
             DeviceAction.LAUNCH_APP -> {
                 val target = resolveLaunchTarget(step.argument)
                     ?: return RuntimeCheck(false, "Launch target could not be resolved")
-                launchPackages[step.id] = target.expectedPackage
+                target.expectedPackage?.let { launchPackages[step.id] = it }
                 runCatching {
                     activity.startActivity(target.intent)
                     RuntimeCheck(true, "Android accepted the launch request")
@@ -125,7 +128,7 @@ class AndroidTaskActionRuntime(
             }
             DeviceAction.WAIT_FOR_STATE -> {
                 val condition = step.argument.removePrefix("text:")
-                val found = waitUntil(step.timeoutMs) {
+                val found = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
                     if (step.argument.startsWith("text:")) {
                         NovaAccessibilityService.isLabelVisible(condition)
                     } else {
@@ -140,7 +143,7 @@ class AndroidTaskActionRuntime(
             }
             DeviceAction.LAUNCH_APP -> {
                 val expected = launchPackages[step.id]
-                val opened = waitUntil(step.timeoutMs) {
+                val opened = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
                     val active = NovaAccessibilityService.activeWindowPackage()
                     if (expected.isNullOrBlank()) {
                         NovaAccessibilityService.screenRevision() > (revisionBeforeAction[step.id] ?: Long.MAX_VALUE)
@@ -156,7 +159,7 @@ class AndroidTaskActionRuntime(
             DeviceAction.SWIPE,
             DeviceAction.GO_BACK -> {
                 val before = revisionBeforeAction[step.id] ?: -1L
-                val changed = waitUntil(step.timeoutMs) {
+                val changed = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
                     val current = NovaAccessibilityService.screenRevision()
                     before >= 0L && current > before
                 }
