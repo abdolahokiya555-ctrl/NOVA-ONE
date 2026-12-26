@@ -52,10 +52,13 @@ class GeminiInteractionsClient(context: Context) {
 
             val history = ConversationMemory.loadGeminiSteps(appContext, agent).toMutableList()
             trimHistory(history)
+            // Interactions API stateless input requires typed text content parts.
             history.add(
                 JSONObject()
                     .put("type", "user_input")
-                    .put("content", prompt)
+                    .put("content", JSONArray().put(
+                        JSONObject().put("type", "text").put("text", prompt)
+                    ))
             )
 
             val requestHistory = JSONArray().apply {
