@@ -34,6 +34,8 @@ class AndroidTaskActionRuntime(
                     "سيتم الضغط على العنصر الذي يحمل النص: «${step.argument}» داخل التطبيق المفتوح."
                 DeviceAction.SET_FOCUSED_TEXT ->
                     "سيتم إدخال النص في خانة الإدخال النشطة: «${step.argument}». لن تتم الكتابة في خانات كلمات المرور."
+                DeviceAction.PRESS_IME_ACTION ->
+                    "سيتم إرسال إجراء لوحة المفاتيح للخانة النشطة، مثل تنفيذ البحث. راجع التطبيق والخانة قبل الموافقة."
                 else -> "السماح بتنفيذ الخطوة: ${step.title}؟"
             }
             val dialog = AlertDialog.Builder(activity)
@@ -50,7 +52,7 @@ class AndroidTaskActionRuntime(
                 }
                 .create()
             continuation.invokeOnCancellation { dialog.dismiss() }
-            dialog.show()
+            if (continuation.isActive) dialog.show()
         }
 
     override suspend fun checkPrecondition(step: TaskStep): RuntimeCheck {
@@ -84,7 +86,7 @@ class AndroidTaskActionRuntime(
 
     override suspend fun perform(step: TaskStep): RuntimeCheck {
         revisionBeforeAction[step.id] = NovaAccessibilityService.screenRevision()
-        return when (step.action) {
+        val result = when (step.action) {
             DeviceAction.LAUNCH_APP -> {
                 val target = resolveLaunchTarget(step.argument)
                     ?: return RuntimeCheck(false, "Launch target could not be resolved")
@@ -124,10 +126,16 @@ class AndroidTaskActionRuntime(
             DeviceAction.WAIT_FOR_STATE ->
                 RuntimeCheck(true, "Waiting for requested state")
         }
+        if (!result.succeeded) {
+            revisionBeforeAction.remove(step.id)
+            launchPackages.remove(step.id)
+        }
+        return result
     }
 
     override suspend fun verify(step: TaskStep): RuntimeCheck {
-        return when (step.action) {
+        return try {
+            when (step.action) {
             DeviceAction.INSPECT_WINDOW -> {
                 val packageName = NovaAccessibilityService.activeWindowPackage()
                 RuntimeCheck(!packageName.isNullOrBlank(), "Verified active window: ${packageName ?: "unavailable"}")
@@ -172,8 +180,14 @@ class AndroidTaskActionRuntime(
                 }
                 RuntimeCheck(changed, if (changed) "Accessibility reported a screen update after the action" else "Action was dispatched but no screen update was observed")
             }
+            }
+        } finally {
+            revisionBeforeAction.remove(step.id)
+            launchPackages.remove(step.id)
         }
     }
+
+
 
     private suspend fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
         val deadline = System.nanoTime() + timeoutMs.coerceIn(1_000L, 60_000L) * 1_000_000L
