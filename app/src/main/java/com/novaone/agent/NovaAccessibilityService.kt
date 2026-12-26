@@ -23,6 +23,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -36,6 +37,7 @@ class NovaAccessibilityService : AccessibilityService() {
 
         fun isConnected(): Boolean = activeService != null
         fun screenRevision(): Long = activeService?.eventRevision?.get() ?: -1L
+        fun activeWindowFingerprint(): String? = activeService?.windowFingerprint()
         fun activeWindowPackage(): String? =
             activeService?.rootInActiveWindow?.packageName?.toString()
         fun isLabelVisible(label: String): Boolean =
@@ -84,6 +86,55 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    /**
+     * Returns only a digest of the currently exposed accessibility tree. Raw
+     * labels are used transiently to compute the digest and are never retained
+     * or logged. Password node contents are deliberately excluded.
+     */
+    private fun windowFingerprint(): String? {
+        val root = rootInActiveWindow ?: return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        appendNodeFingerprint(root, digest, intArrayOf(0))
+        return digest.digest().joinToString("") { byte ->
+            "%02x".format(byte.toInt() and 0xff)
+        }
+    }
+
+    private fun appendNodeFingerprint(
+        node: AccessibilityNodeInfo,
+        digest: MessageDigest,
+        visited: IntArray
+    ) {
+        if (visited[0] >= 300 || !node.isVisibleToUser) return
+        visited[0]++
+
+        fun add(value: String) {
+            digest.update(value.toByteArray(Charsets.UTF_8))
+            digest.update(0.toByte())
+        }
+
+        add(node.packageName?.toString().orEmpty())
+        add(node.className?.toString().orEmpty())
+        if (!node.isPassword) {
+            add(node.text?.toString()?.take(256).orEmpty())
+            add(node.contentDescription?.toString()?.take(256).orEmpty())
+        }
+        add(node.viewIdResourceName.orEmpty())
+        add(node.isClickable.toString())
+        add(node.isScrollable.toString())
+        add(node.isEnabled.toString())
+
+        val bounds = android.graphics.Rect()
+        node.getBoundsInScreen(bounds)
+        add("${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
+
+        for (index in 0 until node.childCount) {
+            if (visited[0] >= 300) break
+            val child = node.getChild(index) ?: continue
+            appendNodeFingerprint(child, digest, visited)
+        }
+    }
 
     override fun onDestroy() {
         hideCommandPanel()
