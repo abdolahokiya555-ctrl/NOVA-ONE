@@ -68,7 +68,8 @@ class AndroidTaskActionRuntime(
                 val visible = waitUntil(2_500L) { NovaAccessibilityService.isLabelVisible(step.argument) }
                 RuntimeCheck(visible, "Target label is not visible")
             }
-            DeviceAction.SET_FOCUSED_TEXT -> {
+            DeviceAction.SET_FOCUSED_TEXT,
+            DeviceAction.PRESS_IME_ACTION -> {
                 val ready = waitUntil(2_500L) { NovaAccessibilityService.hasSafeFocusedField() }
                 RuntimeCheck(ready, "No safe editable field is focused")
             }
@@ -106,6 +107,11 @@ class AndroidTaskActionRuntime(
                 RuntimeCheck(
                     NovaAccessibilityService.typeIntoFocusedField(step.argument),
                     "Text-entry action was dispatched"
+                )
+            DeviceAction.PRESS_IME_ACTION ->
+                RuntimeCheck(
+                    NovaAccessibilityService.pressImeAction(),
+                    "IME submit action was dispatched"
                 )
             DeviceAction.SCROLL_FORWARD ->
                 RuntimeCheck(NovaAccessibilityService.scroll("forward"), "Forward scroll was dispatched")
@@ -157,7 +163,8 @@ class AndroidTaskActionRuntime(
             DeviceAction.SCROLL_FORWARD,
             DeviceAction.SCROLL_BACKWARD,
             DeviceAction.SWIPE,
-            DeviceAction.GO_BACK -> {
+            DeviceAction.GO_BACK,
+            DeviceAction.PRESS_IME_ACTION -> {
                 val before = revisionBeforeAction[step.id] ?: -1L
                 val changed = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
                     val current = NovaAccessibilityService.screenRevision()
