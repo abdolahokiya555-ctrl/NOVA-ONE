@@ -799,6 +799,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     stepArgument = ""
                     requiresConfirmation = false
                 }
+                action == "a11y:ime_enter" -> {
+                    actionType = DeviceAction.PRESS_IME_ACTION
+                    stepArgument = ""
+                    requiresConfirmation = true
+                }
                 action.startsWith("app:") || action.startsWith("app_search:") ||
                     action.startsWith("settings:") -> {
                     actionType = DeviceAction.LAUNCH_APP
