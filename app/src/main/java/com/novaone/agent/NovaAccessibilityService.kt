@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -60,6 +61,8 @@ class NovaAccessibilityService : AccessibilityService() {
             activeService?.dispatchSwipe(direction) ?: false
         fun goBack(): Boolean =
             activeService?.performGlobalAction(GLOBAL_ACTION_BACK) ?: false
+        fun pressImeAction(): Boolean =
+            activeService?.pressImeActionOnFocusedField() ?: false
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -257,10 +260,10 @@ class NovaAccessibilityService : AccessibilityService() {
 
     private fun clickMatchingLabel(node: AccessibilityNodeInfo, label: String): Boolean {
         if (!node.isVisibleToUser) return false
-        val nodeText = node.text?.toString()?.trim().orEmpty()
-        val description = node.contentDescription?.toString()?.trim().orEmpty()
-        val matches = normalizeVisibleText(nodeText) == normalizeVisibleText(label) ||
-            normalizeVisibleText(description) == normalizeVisibleText(label)
+        val labels = label.split('|').map { normalizeVisibleText(it) }.filter { it.isNotEmpty() }
+        val nodeText = normalizeVisibleText(node.text?.toString().orEmpty())
+        val description = normalizeVisibleText(node.contentDescription?.toString().orEmpty())
+        val matches = nodeText in labels || description in labels
         if (matches) {
             var candidate: AccessibilityNodeInfo? = node
             repeat(8) {
@@ -291,6 +294,14 @@ class NovaAccessibilityService : AccessibilityService() {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
         return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+    }
+
+    private fun pressImeActionOnFocusedField(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
+        return focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
     }
 
     private fun scrollScrollable(direction: String): Boolean {
