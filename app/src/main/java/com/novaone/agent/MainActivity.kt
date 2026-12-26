@@ -355,7 +355,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         avatarView = NovaAvatarView(this)
         avatarCard.addView(avatarView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(178)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(198)
         ))
         avatarCard.addView(TextView(this).apply {
             text = "كيستمع، كيتفاعل وكيعبّر بالحركة أثناء الكلام"
