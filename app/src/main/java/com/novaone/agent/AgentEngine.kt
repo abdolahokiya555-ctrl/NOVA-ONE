@@ -31,6 +31,12 @@ object AgentEngine {
             val label = explicitPhoneCommand.substringAfter(':')
             val response = when {
                 explicitPhoneCommand.startsWith("app_search:") -> "غادي نقلب على التطبيق المثبت باسم: ${explicitPhoneCommand.substringAfter(':')}."
+                explicitPhoneCommand.startsWith("a11y:click:") -> "غادي نطلب تأكيدك قبل الضغط على: ${explicitPhoneCommand.substringAfterLast(':')}."
+                explicitPhoneCommand.startsWith("a11y:type:") -> "غادي نطلب تأكيدك قبل كتابة النص في الحقل النشيط."
+                explicitPhoneCommand == "a11y:scroll:forward" -> "غادي نمرر الشاشة لتحت."
+                explicitPhoneCommand == "a11y:scroll:backward" -> "غادي نمرر الشاشة لفوق."
+                explicitPhoneCommand.startsWith("a11y:swipe:") -> "غادي ننفذ حركة السحب المطلوبة."
+                explicitPhoneCommand == "a11y:back" -> "غادي نرجع للشاشة السابقة."
                 label == "youtube" -> "غادي نحاول نفتح YouTube."
                 label == "whatsapp" -> "غادي نحاول نفتح WhatsApp."
                 label == "instagram" -> "غادي نحاول نفتح Instagram."
