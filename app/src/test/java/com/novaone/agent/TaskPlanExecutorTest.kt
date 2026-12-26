@@ -94,4 +94,36 @@ class TaskPlanExecutorTest {
         val plan = TaskPlan("bad", "Invalid plan", listOf(step("same", listOf("later")), step("same")))
         assertTrue(TaskPlanValidator.validate(plan).isNotEmpty())
     }
+
+    @Test fun obtainsAllApprovalsBeforeFirstDeviceSideEffect() = runBlocking {
+        val confirmations = mutableListOf<String>()
+        val performed = mutableListOf<String>()
+        val runtime = object : TaskActionRuntime {
+            override suspend fun confirm(step: TaskStep): Boolean {
+                confirmations += step.id
+                return step.id != "step_3"
+            }
+            override suspend fun checkPrecondition(step: TaskStep) = RuntimeCheck(true, "ready")
+            override suspend fun perform(step: TaskStep): RuntimeCheck {
+                performed += step.id
+                return RuntimeCheck(true, "performed")
+            }
+            override suspend fun verify(step: TaskStep) = RuntimeCheck(true, "verified")
+        }
+        val plan = DeviceTaskPlanFactory.create(
+            planId = "approval_preflight",
+            request = "Open app then click then type",
+            actions = listOf(
+                "app:youtube",
+                "a11y:click:Search",
+                "a11y:type:private query"
+            )
+        ) ?: throw AssertionError("Expected a valid plan")
+
+        val result = TaskPlanExecutor(ExecutionCoordinator(), runtime).execute(plan)
+
+        assertEquals(TaskState.CANCELLED, result.state)
+        assertEquals(listOf("step_2", "step_3"), confirmations)
+        assertTrue("No action may run until every approval is collected", performed.isEmpty())
+    }
 }
