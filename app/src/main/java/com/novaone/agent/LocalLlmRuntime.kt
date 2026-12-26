@@ -127,10 +127,8 @@ class LocalLlmRuntime(context: Context) {
                 cacheDir = appContext.cacheDir.absolutePath
             )
         )
-        var initialized = false
         try {
             candidate.initialize()
-            initialized = true
             val session = candidate.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(
