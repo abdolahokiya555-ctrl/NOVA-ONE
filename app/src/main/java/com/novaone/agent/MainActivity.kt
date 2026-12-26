@@ -10,6 +10,13 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.os.Environment
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.Scope
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -43,6 +50,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val geminiCredentials by lazy { GeminiCredentialStore(applicationContext) }
     private val geminiClient by lazy { GeminiInteractionsClient(applicationContext) }
     private lateinit var geminiButton: Button
+    private lateinit var driveButton: Button
+    private val driveStorage by lazy { DriveStorageClient() }
+    private val driveAuthorizationRequestCode = 4203
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -144,6 +154,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(accent, 14)
             setOnClickListener { showGeminiSetupDialog() }
         }
+        driveButton = Button(this).apply {
+            text = "ربط Google Drive للتخزين"
+            textSize = 12f
+            setTextColor(navy)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(accent, 14)
+            setOnClickListener { connectGoogleDrive() }
+        }
         val accessibilityButton = Button(this).apply {
             text = "تفعيل التحكم داخل التطبيقات"
             textSize = 12f
@@ -163,6 +181,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
         statusCard.addView(geminiButton)
+        statusCard.addView(driveButton)
         statusCard.addView(accessibilityButton)
 
         val agentsTitle = TextView(this).apply {
@@ -362,6 +381,238 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+
+    private fun connectGoogleDrive() {
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(DriveStorageClient.DRIVE_FILE_SCOPE)))
+            .build()
+        driveButton.isEnabled = false
+        Identity.getAuthorizationClient(this)
+            .authorize(request)
+            .addOnSuccessListener { authorization ->
+                if (authorization.hasResolution()) {
+                    val pendingIntent = authorization.pendingIntent
+                    if (pendingIntent == null) {
+                        driveButton.isEnabled = true
+                        Toast.makeText(this, "Google لم يرجع طلب الموافقة. حاول من جديد.", Toast.LENGTH_LONG).show()
+                        return@addOnSuccessListener
+                    }
+                    try {
+                        startIntentSenderForResult(
+                            pendingIntent.intentSender,
+                            driveAuthorizationRequestCode,
+                            null,
+                            0,
+                            0,
+                            0
+                        )
+                    } catch (error: android.content.IntentSender.SendIntentException) {
+                        driveButton.isEnabled = true
+                        Toast.makeText(this, "تعذر فتح موافقة Google: \${error.message}", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    acceptDriveAuthorization(authorization.accessToken.orEmpty())
+                }
+            }
+            .addOnFailureListener { error ->
+                driveButton.isEnabled = true
+                Toast.makeText(this, "تعذر ربط Google Drive: \${error.message ?: "خطأ تفويض"}", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private fun acceptDriveAuthorization(accessToken: String) {
+        if (accessToken.isBlank()) {
+            driveButton.isEnabled = true
+            Toast.makeText(this, "Google لم يمنح رمز الوصول إلى Drive.", Toast.LENGTH_LONG).show()
+            return
+        }
+        activityScope.launch {
+            try {
+                agentStatus.text = "Google Drive • جاري تجهيز مجلد NOVA-ONE..."
+                val folderId = driveStorage.ensureAppFolder(accessToken)
+                driveButton.text = "إدارة ملفات Google Drive"
+                addMessage("NOVA", "تم ربط Google Drive وتجهيز مجلد NOVA-ONE. التخزين السحابي جاهز، أما تشغيل النماذج والحوسبة فليس من وظائف Drive.")
+                showDriveManager(accessToken, folderId)
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "فشل تجهيز Google Drive: \${error.message ?: "خطأ غير معروف"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                driveButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun showDriveManager(accessToken: String, folderId: String) {
+        val actions = arrayOf(
+            "رفع نسخة احتياطية من المحادثات",
+            "عرض وإدارة الملفات المحفوظة",
+            "إغلاق"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Google Drive • NOVA-ONE")
+            .setMessage("الملفات التي ترفعها هنا تُخزن في مجلد NOVA-ONE داخل حسابك. لن يُحذف أي ملف تلقائياً عند انتهاء مهمة.")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> confirmConversationBackup(accessToken, folderId)
+                    1 -> loadDriveFiles(accessToken, folderId)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun confirmConversationBackup(accessToken: String, folderId: String) {
+        AlertDialog.Builder(this)
+            .setTitle("رفع نسخة المحادثات")
+            .setMessage("سيتم رفع سجل المحادثات المحفوظ محلياً إلى Google Drive. قد يحتوي السجل على معلومات شخصية؛ راجعه قبل الرفع.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("رفع النسخة") { _, _ ->
+                activityScope.launch {
+                    var temporary: File? = null
+                    try {
+                        val entries = ConversationMemory.load(this@MainActivity)
+                        val array = JSONArray()
+                        entries.forEach { entry ->
+                            array.put(
+                                JSONObject()
+                                    .put("speaker", entry.speaker)
+                                    .put("message", entry.message)
+                                    .put("timestamp", entry.timestamp)
+                            )
+                        }
+                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                        temporary = File(cacheDir, "nova-conversation-backup-\$stamp.json")
+                        temporary!!.writeText(array.toString(2), Charsets.UTF_8)
+                        val uploaded = driveStorage.uploadFile(
+                            accessToken = accessToken,
+                            folderId = folderId,
+                            localFile = temporary!!,
+                            remoteName = temporary!!.name,
+                            mimeType = "application/json"
+                        )
+                        Toast.makeText(
+                            this@MainActivity,
+                            "تم رفع النسخة: \${uploaded.name}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } catch (error: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "فشل رفع النسخة: \${error.message ?: "خطأ غير معروف"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        temporary?.delete()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun loadDriveFiles(accessToken: String, folderId: String) {
+        activityScope.launch {
+            try {
+                val files = driveStorage.listFiles(accessToken, folderId)
+                if (files.isEmpty()) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("ملفات NOVA-ONE")
+                        .setMessage("مجلد NOVA-ONE فارغ حالياً.")
+                        .setPositiveButton("حسناً", null)
+                        .show()
+                    return@launch
+                }
+                val labels = files.map { file ->
+                    val size = file.size?.let { String.format(Locale.US, "%.1f MB", it / 1048576.0) } ?: "الحجم غير معروف"
+                    "\${file.name} • \$size"
+                }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("ملفات Google Drive")
+                    .setItems(labels) { _, index ->
+                        showDriveFileActions(accessToken, folderId, files[index])
+                    }
+                    .setNegativeButton("إغلاق", null)
+                    .show()
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "تعذر قراءة ملفات Drive: \${error.message ?: "خطأ غير معروف"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun showDriveFileActions(
+        accessToken: String,
+        folderId: String,
+        storedFile: DriveStoredFile
+    ) {
+        val actions = arrayOf("تنزيل إلى ملفات NOVA-ONE", "حذف نهائياً", "إلغاء")
+        AlertDialog.Builder(this)
+            .setTitle(storedFile.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> downloadDriveFile(accessToken, folderId, storedFile)
+                    1 -> confirmDriveFileDeletion(accessToken, folderId, storedFile)
+                }
+            }
+            .show()
+    }
+
+    private fun downloadDriveFile(
+        accessToken: String,
+        folderId: String,
+        storedFile: DriveStoredFile
+    ) {
+        activityScope.launch {
+            try {
+                val downloadDirectory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                val destination = File(downloadDirectory, storedFile.name)
+                driveStorage.downloadFile(accessToken, folderId, storedFile.id, destination)
+                Toast.makeText(
+                    this@MainActivity,
+                    "تم التنزيل إلى: \${destination.absolutePath}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "فشل تنزيل الملف: \${error.message ?: "خطأ غير معروف"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun confirmDriveFileDeletion(
+        accessToken: String,
+        folderId: String,
+        storedFile: DriveStoredFile
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle("حذف ملف من Google Drive")
+            .setMessage("سيتم حذف «\${storedFile.name}» نهائياً من مجلد NOVA-ONE. لا يمكن استرجاعه من سلة المهملات بعد هذا الحذف.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حذف نهائياً") { _, _ ->
+                activityScope.launch {
+                    try {
+                        driveStorage.deleteFile(accessToken, folderId, storedFile.id)
+                        Toast.makeText(this@MainActivity, "تم حذف الملف من Google Drive.", Toast.LENGTH_LONG).show()
+                    } catch (error: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "فشل حذف الملف: \${error.message ?: "خطأ غير معروف"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            .show()
+    }
 
     private fun showGeminiSetupDialog() {
         val keyInput = EditText(this).apply {
@@ -633,6 +884,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Compatibility callback for speech recognizer")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == driveAuthorizationRequestCode) {
+            driveButton.isEnabled = true
+            if (resultCode == RESULT_OK) {
+                runCatching {
+                    Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data)
+                }.onSuccess { authorization ->
+                    acceptDriveAuthorization(authorization.accessToken.orEmpty())
+                }.onFailure { error ->
+                    Toast.makeText(this, "لم تكتمل موافقة Google Drive: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(this, "تم إلغاء ربط Google Drive.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (requestCode == speechRequest && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { input.setText(spoken); sendMessage() }
