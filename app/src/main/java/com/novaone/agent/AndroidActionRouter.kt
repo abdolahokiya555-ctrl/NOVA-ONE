@@ -14,6 +14,22 @@ object AndroidActionRouter {
         "chrome" to listOf("chrome", "كروم", "المتصفح")
     )
 
+    /**
+     * Converts an explicitly chained command into an ordered allow-listed action list.
+     * A partially understood chain is rejected rather than executing only its first half.
+     */
+    fun routeSequence(message: String): List<String> {
+        val normalized = normalize(message)
+        val separators = Regex("\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\s*")
+        if (!separators.containsMatchIn(normalized)) {
+            return route(message)?.let(::listOf).orEmpty()
+        }
+        val parts = normalized.split(separators).map(String::trim).filter(String::isNotEmpty)
+        if (parts.size !in 2..10) return emptyList()
+        val actions = parts.map { part -> route(part) ?: return emptyList() }
+        return actions
+    }
+
     fun route(message: String): String? {
         val q = normalize(message)
 
