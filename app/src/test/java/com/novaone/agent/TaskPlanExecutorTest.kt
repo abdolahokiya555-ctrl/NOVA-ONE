@@ -1,0 +1,76 @@
+package com.novaone.agent
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class TaskPlanExecutorTest {
+    private class FakeRuntime(
+        private val failingVerifications: MutableMap<String, Int> = mutableMapOf(),
+        private val confirmed: Boolean = true
+    ) : TaskActionRuntime {
+        val performed = mutableListOf<String>()
+        override suspend fun confirm(step: TaskStep) = confirmed
+        override suspend fun checkPrecondition(step: TaskStep) = RuntimeCheck(true, "ready")
+        override suspend fun perform(step: TaskStep): RuntimeCheck {
+            performed += step.id
+            return RuntimeCheck(true, "performed")
+        }
+        override suspend fun verify(step: TaskStep): RuntimeCheck {
+            val remaining = failingVerifications[step.id] ?: 0
+            if (remaining > 0) {
+                failingVerifications[step.id] = remaining - 1
+                return RuntimeCheck(false, "not visible yet")
+            }
+            return RuntimeCheck(true, "observed")
+        }
+    }
+
+    private fun step(id: String, dependsOn: List<String> = emptyList(), retries: Int = 0,
+                     confirmation: Boolean = false) = TaskStep(
+        id = id, title = id, action = DeviceAction.INSPECT_WINDOW,
+        dependsOn = dependsOn, successCondition = "window is visible",
+        retryLimit = retries, requiresConfirmation = confirmation
+    )
+
+    @Test fun executesStepsInOrderAndVerifiesEachStep() = runBlocking {
+        val runtime = FakeRuntime()
+        val plan = TaskPlan("ordered", "Open and inspect", listOf(step("open"), step("inspect", listOf("open"))))
+        val result = TaskPlanExecutor(ExecutionCoordinator(), runtime).execute(plan)
+        assertEquals(TaskState.SUCCEEDED, result.state)
+        assertEquals(listOf("open", "inspect"), runtime.performed)
+        assertTrue(result.steps.all { it.state == TaskState.SUCCEEDED })
+    }
+
+    @Test fun retriesOnlyUntilVerificationSucceeds() = runBlocking {
+        val runtime = FakeRuntime(mutableMapOf("inspect" to 1))
+        val plan = TaskPlan("retry", "Inspect with retry", listOf(step("inspect", retries = 1)))
+        val result = TaskPlanExecutor(ExecutionCoordinator(), runtime).execute(plan)
+        assertEquals(TaskState.SUCCEEDED, result.state)
+        assertEquals(2, result.steps.single().attempts)
+    }
+
+    @Test fun failedStepStopsDependentSteps() = runBlocking {
+        val runtime = FakeRuntime(mutableMapOf("first" to 5))
+        val plan = TaskPlan("stop", "Stop on failed verification",
+            listOf(step("first"), step("second", listOf("first"))))
+        val result = TaskPlanExecutor(ExecutionCoordinator(), runtime).execute(plan)
+        assertEquals(TaskState.FAILED, result.state)
+        assertEquals(listOf("first"), runtime.performed)
+        assertEquals(1, result.steps.size)
+    }
+
+    @Test fun declinedConfirmationStopsBeforeAction() = runBlocking {
+        val runtime = FakeRuntime(confirmed = false)
+        val result = TaskPlanExecutor(ExecutionCoordinator(), runtime).execute(
+            TaskPlan("confirm", "Confirm action", listOf(step("send", confirmation = true)))
+        )
+        assertEquals(TaskState.CANCELLED, result.state)
+        assertTrue(runtime.performed.isEmpty())
+    }
+
+    @Test fun validatorRejectsForwardDependenciesAndDuplicateIds() {
+        val plan = TaskPlan("bad", "Invalid plan", listOf(step("same", listOf("later")), step("same")))
+        assertTrue(TaskPlanValidator.validate(plan).isNotEmpty())
+    }
+}
