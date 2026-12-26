@@ -56,7 +56,9 @@ class AndroidTaskActionRuntime(
         }
 
     override suspend fun checkPrecondition(step: TaskStep): RuntimeCheck {
-        if (!NovaAccessibilityService.isConnected()) {
+        // App and Settings launches use Android intents and do not require Accessibility.
+        // All screen-inspection and interaction actions still require the user-enabled service.
+        if (step.action != DeviceAction.LAUNCH_APP && !NovaAccessibilityService.isConnected()) {
             return RuntimeCheck(false, "NOVA Accessibility service is not enabled")
         }
         return when (step.action) {
@@ -163,14 +165,28 @@ class AndroidTaskActionRuntime(
             DeviceAction.LAUNCH_APP -> {
                 val expected = launchPackages[step.id]
                 val opened = waitUntil((step.timeoutMs / 2L).coerceAtLeast(1_000L)) {
-                    val active = NovaAccessibilityService.activeWindowPackage()
-                    if (expected.isNullOrBlank()) {
-                        hasSemanticWindowChange(step.id)
+                    if (!NovaAccessibilityService.isConnected()) {
+                        // Without Accessibility Android does not expose the foreground package.
+                        // Losing this Activity's window focus is the strongest safe hand-off signal.
+                        !activity.hasWindowFocus()
                     } else {
-                        active == expected || active?.startsWith("$expected.") == true
+                        val active = NovaAccessibilityService.activeWindowPackage()
+                        if (expected.isNullOrBlank()) {
+                            hasSemanticWindowChange(step.id)
+                        } else {
+                            active == expected || active?.startsWith("$expected.") == true
+                        }
                     }
                 }
-                RuntimeCheck(opened, if (opened) "Target app/window became active" else "Launch was accepted but target app/window was not verified")
+                val verified = NovaAccessibilityService.isConnected()
+                RuntimeCheck(
+                    opened,
+                    when {
+                        !opened -> "Launch was accepted but the target app hand-off was not observed"
+                        verified -> "Target app/window became active"
+                        else -> "Android handed off the launch and this Activity lost focus; foreground package verification requires Accessibility"
+                    }
+                )
             }
             DeviceAction.CLICK_LABEL,
             DeviceAction.SCROLL_FORWARD,
