@@ -49,6 +49,7 @@ class NovaAccessibilityService : AccessibilityService() {
     private val windows by lazy { getSystemService(Context.WINDOW_SERVICE) as WindowManager }
     private var bubble: TextView? = null
     private var commandPanel: LinearLayout? = null
+    private var commandInput: EditText? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -169,6 +170,7 @@ class NovaAccessibilityService : AccessibilityService() {
         runCatching { windows.addView(panel, params) }
             .onSuccess {
                 commandPanel = panel
+                commandInput = field
                 field.requestFocus()
                 mainHandler.postDelayed({
                     val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
