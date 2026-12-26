@@ -33,6 +33,13 @@ class NovaAccessibilityService : AccessibilityService() {
         @Volatile private var activeService: NovaAccessibilityService? = null
 
         fun isConnected(): Boolean = activeService != null
+        fun submitVoiceCommand(command: String) {
+            val service = activeService ?: return
+            if (command.isBlank() || command.length > 500) return
+            service.mainHandler.postDelayed({
+                if (activeService === service) service.executeUserCommand(command)
+            }, 500L)
+        }
         fun clickVisibleText(label: String): Boolean =
             activeService?.clickLabel(label) ?: false
         fun typeIntoFocusedField(value: String): Boolean =
@@ -141,6 +148,21 @@ class NovaAccessibilityService : AccessibilityService() {
             text = "إغلاق"
             setOnClickListener { hideCommandPanel() }
         }
+        val voice = Button(this).apply {
+            text = "🎙"
+            contentDescription = "إملاء أمر صوتياً"
+            setOnClickListener {
+                hideCommandPanel()
+                runCatching {
+                    startActivity(
+                        Intent(this@NovaAccessibilityService, VoiceCommandActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.onFailure {
+                    Toast.makeText(this@NovaAccessibilityService, "التعرف الصوتي غير متاح على الجهاز.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         val execute = Button(this).apply {
             text = "تنفيذ"
             setOnClickListener {
@@ -154,6 +176,7 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
         buttons.addView(close)
+        buttons.addView(voice)
         buttons.addView(execute)
         panel.addView(buttons)
 
