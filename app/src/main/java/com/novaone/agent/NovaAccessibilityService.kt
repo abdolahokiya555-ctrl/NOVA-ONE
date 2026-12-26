@@ -9,7 +9,6 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -17,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -251,6 +251,40 @@ class NovaAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun hasVisibleLabel(label: String): Boolean {
+        val cleanLabel = label.trim()
+        if (cleanLabel.isEmpty() || cleanLabel.length > 80) return false
+        val root = rootInActiveWindow ?: return false
+        return containsMatchingLabel(root, cleanLabel)
+    }
+
+    private fun containsMatchingLabel(node: AccessibilityNodeInfo, label: String): Boolean {
+        if (!node.isVisibleToUser) return false
+        val labels = label.split('|').map { normalizeVisibleText(it) }.filter { it.isNotEmpty() }
+        val nodeText = normalizeVisibleText(node.text?.toString().orEmpty())
+        val description = normalizeVisibleText(node.contentDescription?.toString().orEmpty())
+        if (nodeText in labels || description in labels) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            if (containsMatchingLabel(child, label)) return true
+        }
+        return false
+    }
+
+    private fun safeFocusedField(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return focused.isEditable && focused.isEnabled && !focused.isPassword
+    }
+
+    private fun focusedTextEquals(value: String): Boolean {
+        if (value.length > 500) return false
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
+        return focused.text?.toString() == value
+    }
+
     private fun clickLabel(label: String): Boolean {
         val cleanLabel = label.trim()
         if (cleanLabel.isEmpty() || cleanLabel.length > 80) return false
@@ -297,11 +331,16 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     private fun pressImeActionOnFocusedField(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        val root = rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val appRoot = rootInActiveWindow ?: return false
+        val focused = appRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
-        return focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+
+        // The keyboard action is a clickable node in the Android input-method window.
+        val keyboardRoot = getWindows()
+            .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            ?.root ?: return false
+        val actionLabels = listOf("Search", "بحث", "Go", "اذهب", "Enter", "إدخال")
+        return actionLabels.any { clickMatchingLabel(keyboardRoot, it) }
     }
 
     private fun scrollScrollable(direction: String): Boolean {

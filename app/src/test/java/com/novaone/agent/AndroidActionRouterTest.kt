@@ -15,6 +15,13 @@ class AndroidActionRouterTest {
         assertEquals("app:chrome", AndroidActionRouter.route("افتح كروم"))
     }
 
+    @Test fun handlesQuotedTargetsContainingApostrophes() {
+        assertEquals(
+            "a11y:click:I'm ready",
+            AndroidActionRouter.route("click \"I'm ready\"")
+        )
+    }
+
     @Test fun routesSettingsPanels() {
         assertEquals("settings:wifi", AndroidActionRouter.route("افتح إعدادات الواي فاي"))
         assertEquals("settings:bluetooth", AndroidActionRouter.route("افتح البلوتوث"))

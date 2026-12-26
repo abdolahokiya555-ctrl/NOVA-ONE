@@ -637,10 +637,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun safeDriveFileName(rawName: String): String {
-        val leaf = rawName.substringAfterLast('/').substringAfterLast('\\\\')
+        val leaf = rawName.substringAfterLast('/').substringAfterLast('\\')
         val cleaned = buildString {
             leaf.forEach { character ->
-                if (character.code >= 32 && character !in charArrayOf('/', '\\\\', ':', '*', '?', '"', '<', '>', '|')) {
+                if (character.code >= 32 && character !in charArrayOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')) {
                     append(character)
                 } else {
                     append('_')

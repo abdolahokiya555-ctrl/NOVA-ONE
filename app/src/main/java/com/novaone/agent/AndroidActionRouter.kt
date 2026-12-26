@@ -48,7 +48,7 @@ object AndroidActionRouter {
         val original = message.trim()
         val tapPrefixes = listOf("اضغط على ", "انقر على ", "كليك على ", "click ", "tap ", "press ")
         tapPrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let { prefix ->
-            val target = original.substring(prefix.length).trim().trim('"', '\\'', '؟', '.', '!')
+            val target = original.substring(prefix.length).trim().trim('"', '\'', '؟', '.', '!')
             if (target.isNotBlank() && target.length <= 80) return "a11y:click:$target"
         }
 
