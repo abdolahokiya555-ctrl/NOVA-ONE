@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,6 +61,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val messageQueueMutex = Mutex()
+    private val taskCoordinator = ExecutionCoordinator()
+    private val taskExecutor by lazy { TaskPlanExecutor(taskCoordinator, AndroidTaskActionRuntime(this)) }
 
     private val navy = 0xFF101827.toInt()
     private val panel = 0xFF182438.toInt()
@@ -331,6 +336,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         activityScope.launch {
+            messageQueueMutex.withLock {
             val canUseModel = !isLocalUtility && reply.action == null &&
                 reply.agent != AgentId.DEVICE
             val geminiKey = if (canUseModel) geminiCredentials.readApiKey() else null
@@ -357,8 +363,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> reply.text
             }
             addMessage(reply.agent.title, answer)
-            performLocalAction(reply.action)
+            val plannedActions = reply.actions.ifEmpty { listOfNotNull(reply.action) }
+            performLocalActions(plannedActions)
             speak(answer)
+            }
         }
     }
 
@@ -725,109 +733,106 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
     }
 
-    private fun performLocalAction(action: String?) {
-        if (action == null) return
-        if (action.startsWith("a11y:")) {
-            performAccessibilityCommand(action)
-            return
-        }
-        val intent = when (action) {
-            "settings:wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
-            "settings:bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-            "settings:main" -> Intent(Settings.ACTION_SETTINGS)
-            "settings:sound" -> Intent(Settings.ACTION_SOUND_SETTINGS)
-            "settings:display" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
-            "app:camera" -> Intent("android.media.action.IMAGE_CAPTURE")
-            "app:dialer" -> Intent(Intent.ACTION_DIAL)
-            else -> {
-                if (action.startsWith("app_search:")) {
-                    val requested = action.substringAfter(':').trim()
-                    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                    val matches = packageManager.queryIntentActivities(launcherIntent, 0)
-                    val match = matches.firstOrNull { info ->
-                        info.loadLabel(packageManager).toString().contains(requested, ignoreCase = true)
-                    }
-                    match?.activityInfo?.packageName?.let { packageManager.getLaunchIntentForPackage(it) }
-                } else {
-                    val packageName = when (action) {
-                        "app:youtube" -> "com.google.android.youtube"
-                        "app:whatsapp" -> "com.whatsapp"
-                        "app:instagram" -> "com.instagram.android"
-                        "app:tiktok" -> "com.zhiliaoapp.musically"
-                        "app:telegram" -> "org.telegram.messenger"
-                        "app:chrome" -> "com.android.chrome"
-                        else -> null
-                    }
-                    packageName?.let { packageManager.getLaunchIntentForPackage(it) }
+    /**
+     * Runs every recognized device action through TaskPlanExecutor. The next action
+     * is not started until the previous action has a verified postcondition.
+     */
+    private suspend fun performLocalActions(actions: List<String>) {
+        if (actions.isEmpty()) return
+
+        val steps = actions.mapIndexed { index, action ->
+            val parsed = action.split(':', limit = 3)
+            val argument = parsed.getOrNull(2).orEmpty()
+            val stepId = "step_${index + 1}"
+            val actionType: DeviceAction
+            val stepArgument: String
+            val requiresConfirmation: Boolean
+            when {
+                action.startsWith("a11y:click:") -> {
+                    actionType = DeviceAction.CLICK_LABEL
+                    stepArgument = argument
+                    requiresConfirmation = true
+                }
+                action.startsWith("a11y:type:") -> {
+                    actionType = DeviceAction.SET_FOCUSED_TEXT
+                    stepArgument = argument
+                    requiresConfirmation = true
+                }
+                action == "a11y:scroll:forward" -> {
+                    actionType = DeviceAction.SCROLL_FORWARD
+                    stepArgument = ""
+                    requiresConfirmation = false
+                }
+                action == "a11y:scroll:backward" -> {
+                    actionType = DeviceAction.SCROLL_BACKWARD
+                    stepArgument = ""
+                    requiresConfirmation = false
+                }
+                action.startsWith("a11y:swipe:") -> {
+                    actionType = DeviceAction.SWIPE
+                    stepArgument = argument
+                    requiresConfirmation = false
+                }
+                action == "a11y:back" -> {
+                    actionType = DeviceAction.GO_BACK
+                    stepArgument = ""
+                    requiresConfirmation = false
+                }
+                action.startsWith("app:") || action.startsWith("app_search:") ||
+                    action.startsWith("settings:") -> {
+                    actionType = DeviceAction.LAUNCH_APP
+                    stepArgument = action
+                    requiresConfirmation = false
+                }
+                else -> {
+                    Toast.makeText(this, "هاد الإجراء غير مدعوم من محرك المهام الحالي: $action", Toast.LENGTH_LONG).show()
+                    return
                 }
             }
+            TaskStep(
+                id = stepId,
+                title = actionType.name,
+                action = actionType,
+                argument = stepArgument,
+                dependsOn = if (index == 0) emptyList() else listOf("step_$index"),
+                successCondition = "Android state verified after action",
+                timeoutMs = 15_000L,
+                retryLimit = 0,
+                requiresConfirmation = requiresConfirmation
+            )
         }
-        if (intent == null) {
-            Toast.makeText(this, "التطبيق غير مثبت أو ما قدرش Android يفتحو.", Toast.LENGTH_SHORT).show()
-            return
-        }
+
+        val plan = TaskPlan(
+            id = "ui_${System.currentTimeMillis()}",
+            request = actions.joinToString(" then "),
+            steps = steps
+        )
         try {
-            startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق أو الصفحة فالهاتف.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-
-    private fun performAccessibilityCommand(action: String) {
-        if (!NovaAccessibilityService.isConnected()) {
-            AlertDialog.Builder(this)
-                .setTitle("خدمة التحكم غير مفعّلة")
-                .setMessage("فعّل NOVA-ONE من إعدادات إمكانية الوصول، ثم أعد إرسال الأمر.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("فتح الإعدادات") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-                .show()
-            return
-        }
-
-        val parts = action.split(':', limit = 3)
-        val operation = parts.getOrNull(1) ?: return
-        val argument = parts.getOrNull(2).orEmpty()
-        when (operation) {
-            "click" -> AlertDialog.Builder(this)
-                .setTitle("تأكيد الضغط")
-                .setMessage("غادي نضغط على العنصر المطابق للنص: «$argument» داخل الشاشة الحالية. تأكد من اسم العنصر والعملية قبل المتابعة.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("تأكيد الضغط") { _, _ ->
-                    val done = NovaAccessibilityService.clickVisibleText(argument)
-                    showAccessibilityResult(done, "تم إرسال أمر الضغط.")
-                }
-                .show()
-            "type" -> AlertDialog.Builder(this)
-                .setTitle("تأكيد الكتابة")
-                .setMessage("غادي نكتب النص الذي طلبته داخل حقل الإدخال النشيط حالياً. راجع الحقل المفتوح قبل المتابعة. حقول كلمات المرور محمية.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("تأكيد الكتابة") { _, _ ->
-                    val done = NovaAccessibilityService.typeIntoFocusedField(argument)
-                    showAccessibilityResult(done, "تم إرسال النص إلى حقل الإدخال.")
-                }
-                .show()
-            "scroll" -> {
-                val done = NovaAccessibilityService.scroll(argument)
-                showAccessibilityResult(done, "تم تنفيذ التمرير.")
+            if (!NovaAccessibilityService.isConnected()) {
+                AlertDialog.Builder(this)
+                    .setTitle("خدمة التحكم غير مفعّلة")
+                    .setMessage("خاصك تفعّل NOVA-ONE من إعدادات إمكانية الوصول حتى يقدر التطبيق ينفذ الأوامر ويتحقق من النتيجة.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("فتح الإعدادات") { _, _ ->
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                    .show()
+                return
             }
-            "swipe" -> {
-                val done = NovaAccessibilityService.swipe(argument)
-                showAccessibilityResult(done, "تم إرسال حركة السحب.")
+            val result = taskExecutor.execute(plan)
+            val failedStep = result.steps.lastOrNull { it.state != TaskState.SUCCEEDED }
+            val message = when (result.state) {
+                TaskState.SUCCEEDED -> "تنفذات وتأكدات جميع الخطوات: ${result.steps.size}."
+                TaskState.CANCELLED -> "توقف التنفيذ لأن التأكيد لم تتم الموافقة عليه."
+                else -> "توقف التنفيذ عند ${failedStep?.stepId ?: "خطوة غير معروفة"}: ${failedStep?.detail ?: "فشل التحقق"}"
             }
-            "back" -> {
-                val done = NovaAccessibilityService.goBack()
-                showAccessibilityResult(done, "تم إرسال أمر الرجوع.")
-            }
+            agentStatus.text = message
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            val message = "فشل محرك المهام: ${error.message ?: error::class.java.simpleName}"
+            agentStatus.text = message
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun showAccessibilityResult(success: Boolean, successMessage: String) {
-        val message = if (success) successMessage
-        else "ما قدرش Android ينفذ الأمر في الشاشة الحالية. تأكد من العنصر أو الحقل وحاول مرة أخرى."
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun addMessage(sender: String, message: String) {
