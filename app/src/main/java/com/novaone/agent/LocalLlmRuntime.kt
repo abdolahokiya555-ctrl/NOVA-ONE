@@ -51,7 +51,11 @@ class LocalLlmRuntime(context: Context) {
     fun isModelInstalled(): Boolean = modelFile.isFile && modelFile.length() == EXPECTED_MODEL_BYTES
     fun isReady(): Boolean = engine != null && conversation != null
 
-    suspend fun downloadModel(onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun downloadModel(accessToken: String, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        val token = accessToken.trim()
+        require(token.startsWith("hf_") && token.length in 20..512) {
+            "رمز Hugging Face للقراءة غير موجود أو غير صالح."
+        }
         if (isModelInstalled()) {
             onProgress(100)
             return@withContext
@@ -65,11 +69,15 @@ class LocalLlmRuntime(context: Context) {
             readTimeout = 60_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "NOVA-ONE-Android")
+            setRequestProperty("Authorization", "Bearer $token")
         }
 
         try {
             connection.connect()
             val status = connection.responseCode
+            check(status !in 401..403) {
+                "رفض Hugging Face الوصول إلى Gemma. تأكد أنك قبلت شروط ترخيص Gemma لهذا المستودع وأن رمز القراءة يملك صلاحية الوصول إليه."
+            }
             check(status in 200..299) { "تعذر تنزيل النموذج (HTTP $status)." }
             val expectedBytes = connection.contentLengthLong
             connection.inputStream.use { input ->
