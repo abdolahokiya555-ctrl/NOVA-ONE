@@ -72,6 +72,12 @@ object TaskPlanValidator {
             if (step.title.isBlank() || step.title.length > 160) errors += "Invalid title: ${step.id}"
             if (step.successCondition.isBlank() || step.successCondition.length > 200) errors += "Invalid success condition: ${step.id}"
             if (step.argument.length > 1_000) errors += "Argument too long: ${step.id}"
+            if (step.action == DeviceAction.CLICK_LABEL &&
+                DeviceActionRiskPolicy.requiresConfirmation(step.action, step.argument) &&
+                !step.requiresConfirmation
+            ) {
+                errors += "Sensitive action must require confirmation: ${step.id}"
+            }
             if (step.timeoutMs !in 1_000L..60_000L) errors += "Timeout out of range: ${step.id}"
             if (step.retryLimit !in 0..2) errors += "Retry limit out of range: ${step.id}"
             if (step.dependsOn.size > 30) errors += "Too many dependencies: ${step.id}"
