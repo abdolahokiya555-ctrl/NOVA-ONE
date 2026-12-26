@@ -13,7 +13,8 @@ enum class AgentId(val title: String, val subtitle: String) {
 data class AgentReply(
     val agent: AgentId,
     val text: String,
-    val action: String? = null
+    val action: String? = null,
+    val actions: List<String> = emptyList()
 )
 
 /**
@@ -26,8 +27,9 @@ object AgentEngine {
 
     fun reply(message: String, selected: AgentId = AgentId.AUTO): AgentReply {
         val q = normalize(message)
-        val explicitPhoneCommand = AndroidActionRouter.route(message)
-        if (explicitPhoneCommand != null && (selected == AgentId.AUTO || selected == AgentId.DEVICE)) {
+        val explicitActions = AndroidActionRouter.routeSequence(message)
+        if (explicitActions.isNotEmpty() && (selected == AgentId.AUTO || selected == AgentId.DEVICE)) {
+            val explicitPhoneCommand = explicitActions.first()
             val label = explicitPhoneCommand.substringAfter(':')
             val response = when {
                 explicitPhoneCommand.startsWith("app_search:") -> "غادي نقلب على التطبيق المثبت باسم: ${explicitPhoneCommand.substringAfter(':')}."
@@ -37,17 +39,17 @@ object AgentEngine {
                 explicitPhoneCommand == "a11y:scroll:backward" -> "غادي نمرر الشاشة لفوق."
                 explicitPhoneCommand.startsWith("a11y:swipe:") -> "غادي ننفذ حركة السحب المطلوبة."
                 explicitPhoneCommand == "a11y:back" -> "غادي نرجع للشاشة السابقة."
-                label == "youtube" -> "غادي نحاول نفتح YouTube."
-                label == "whatsapp" -> "غادي نحاول نفتح WhatsApp."
-                label == "instagram" -> "غادي نحاول نفتح Instagram."
-                label == "tiktok" -> "غادي نحاول نفتح TikTok."
-                label == "telegram" -> "غادي نحاول نفتح Telegram."
-                label == "chrome" -> "غادي نحاول نفتح Chrome."
+                label == "youtube" -> "غادي نفتح YouTube."
+                label == "whatsapp" -> "غادي نفتح WhatsApp."
+                label == "instagram" -> "غادي نفتح Instagram."
+                label == "tiktok" -> "غادي نفتح TikTok."
+                label == "telegram" -> "غادي نفتح Telegram."
+                label == "chrome" -> "غادي نفتح Chrome."
                 label == "camera" -> "غادي نفتح الكاميرا."
                 label == "dialer" -> "غادي نفتح لوحة الاتصال فقط، بلا إجراء مكالمة."
-                else -> "غادي نفتح صفحة الإعدادات المطلوبة."
+                else -> "غادي ننفذ الخطوات بالترتيب، ونتحقق من كل خطوة قبل الانتقال للي بعدها."
             }
-            return AgentReply(AgentId.DEVICE, response, explicitPhoneCommand)
+            return AgentReply(AgentId.DEVICE, response, explicitPhoneCommand, explicitActions)
         }
         val agent = if (selected == AgentId.AUTO) detectAgent(q) else selected
 
