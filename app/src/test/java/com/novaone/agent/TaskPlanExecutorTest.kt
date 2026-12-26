@@ -90,6 +90,46 @@ class TaskPlanExecutorTest {
         assertTrue(result.steps.single().detail.contains("Timeout"))
     }
 
+    @Test fun routineDeviceActionsDoNotRequireRepeatedConfirmation() {
+        val plan = DeviceTaskPlanFactory.create(
+            planId = "routine_actions",
+            request = "Open YouTube, search and scroll",
+            actions = listOf(
+                "app:youtube",
+                "a11y:click:Search|بحث",
+                "a11y:type:cats",
+                "a11y:ime_enter",
+                "a11y:scroll:forward"
+            )
+        ) ?: throw AssertionError("Expected a valid routine plan")
+
+        assertTrue(plan.steps.none { it.requiresConfirmation })
+    }
+
+    @Test fun sensitiveClickTargetsRequireConfirmation() {
+        val sensitiveTargets = listOf(
+            "Delete", "Send", "Pay now", "Publish", "Share",
+            "حذف", "إرسال", "شراء", "نشر", "تحويل"
+        )
+        sensitiveTargets.forEachIndexed { index, target ->
+            val plan = DeviceTaskPlanFactory.create(
+                planId = "sensitive_$index",
+                request = "Click $target",
+                actions = listOf("a11y:click:$target")
+            ) ?: throw AssertionError("Expected a valid plan for $target")
+            assertTrue("$target must require confirmation", plan.steps.single().requiresConfirmation)
+        }
+    }
+
+    @Test fun ordinaryClickTargetsRemainLowFriction() {
+        listOf("Search", "Settings", "Next", "بحث", "الإعدادات", "التالي").forEach { target ->
+            assertFalse(
+                "$target should not require confirmation",
+                DeviceActionRiskPolicy.requiresConfirmation(DeviceAction.CLICK_LABEL, target)
+            )
+        }
+    }
+
     @Test fun validatorRejectsForwardDependenciesAndDuplicateIds() {
         val plan = TaskPlan("bad", "Invalid plan", listOf(step("same", listOf("later")), step("same")))
         assertTrue(TaskPlanValidator.validate(plan).isNotEmpty())
