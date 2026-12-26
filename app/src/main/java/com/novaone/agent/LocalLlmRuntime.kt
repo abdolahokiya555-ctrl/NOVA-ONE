@@ -56,11 +56,19 @@ class LocalLlmRuntime(context: Context) {
         require(token.startsWith("hf_") && token.length in 20..512) {
             "رمز Hugging Face للقراءة غير موجود أو غير صالح."
         }
+        modelDirectory.mkdirs()
+        val backup = File(modelDirectory, "$MODEL_NAME.previous")
+        if (!isModelInstalled() && backup.isFile && backup.length() == EXPECTED_MODEL_BYTES) {
+            if (modelFile.exists()) modelFile.delete()
+            check(backup.renameTo(modelFile)) {
+                "تم العثور على نسخة Gemma احتياطية صالحة لكن تعذر استرجاعها."
+            }
+        }
         if (isModelInstalled()) {
+            if (backup.exists()) backup.delete()
             onProgress(100)
             return@withContext
         }
-        modelDirectory.mkdirs()
         val partial = File(modelDirectory, "$MODEL_NAME.part")
         partial.delete()
 
@@ -105,7 +113,6 @@ class LocalLlmRuntime(context: Context) {
             if (expectedBytes > 0L) {
                 check(actualBytes == expectedBytes) { "اكتمل التنزيل بحجم غير متطابق مع خادم الاستضافة. أعد المحاولة." }
             }
-            val backup = File(modelDirectory, "$MODEL_NAME.previous")
             if (backup.exists()) backup.delete()
             if (modelFile.exists()) {
                 check(modelFile.renameTo(backup)) { "تعذر حفظ النسخة السابقة قبل استبدالها." }
