@@ -14,7 +14,7 @@ NOVA-ONE is an Android-first assistant built with Kotlin. Development version: *
 - Floating NOVA command bubble over other apps, available after the user enables the Accessibility Service in Android settings.
 - Cross-app commands for opening installed apps and system settings, tapping a visible item by its exact label, entering text into the currently focused non-password field, scrolling, swiping, and going back.
 - In-app confirmation dialogs for tap and text-entry actions. The floating panel requires the user to press its Execute button before running an explicit command.
-- Arabic-capable speech input through Android speech recognition; the floating panel can also use the microphone button on the installed keyboard for dictation.
+- Arabic speech commands through Android's speech recognizer directly from the floating panel, plus keyboard microphone dictation.
 - Local conversation history using Preferences DataStore, limited to the latest 40 messages. Gemini keeps the latest 10 complete turns separately for each specialist agent; stateless model steps are stored on-device and resent with later requests.
 - Text-to-speech where supported by the device.
 
@@ -53,7 +53,7 @@ Gemma models are subject to Google's Gemma Terms of Use and prohibited-use polic
 2. Android opens Accessibility settings.
 3. Enable **NOVA-ONE مساعد التحكم** manually.
 4. A small **N** bubble appears above other apps.
-5. Tap the bubble, enter a direct command, then press **تنفيذ**.
+5. Tap the bubble, enter a direct command and press **تنفيذ**, or tap **🎙** and speak an Arabic command.
 
 Supported examples:
 
@@ -67,7 +67,7 @@ Supported examples:
 - `رجع للخلف`
 - `افتح Free Fire` (matches an installed launcher app by its visible name)
 
-The tap command targets a visible text label or content description and climbs to a clickable parent. Text-entry commands write only to the currently focused editable field. Password fields are rejected. Swipes use a central screen gesture. Some apps do not expose accessible text or editable controls, so not every interface element is addressable.
+The voice recognizer returns its selected Arabic transcript to the same local command router used by typed commands. The tap command targets a visible text label or content description and climbs to a clickable parent. Text-entry commands write only to the currently focused editable field. Password fields are rejected. Swipes use a central screen gesture. Some apps do not expose accessible text or editable controls, so not every interface element is addressable.
 
 The service does not continuously inspect app content and does not record, upload, or retain screenshots or screen text. It reads the visible accessibility tree only for an explicit named-tap request. It does not send messages, place calls, purchase items, bypass account protections, or operate hidden interfaces. Disable the service from Android Accessibility settings at any time.
 
