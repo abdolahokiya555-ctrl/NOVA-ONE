@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -39,6 +40,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var aiStatus: TextView
     private lateinit var aiButton: Button
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
+    private val geminiCredentials by lazy { GeminiCredentialStore(applicationContext) }
+    private val geminiClient by lazy { GeminiInteractionsClient() }
+    private lateinit var geminiButton: Button
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -132,6 +136,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(accent, 14)
             setOnClickListener { prepareLocalAi() }
         }
+        geminiButton = Button(this).apply {
+            text = "ربط Google AI Studio"
+            textSize = 12f
+            setTextColor(navy)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(accent, 14)
+            setOnClickListener { showGeminiSetupDialog() }
+        }
         val accessibilityButton = Button(this).apply {
             text = "تفعيل التحكم داخل التطبيقات"
             textSize = 12f
@@ -150,6 +162,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
+        statusCard.addView(geminiButton)
         statusCard.addView(accessibilityButton)
 
         val agentsTitle = TextView(this).apply {
@@ -299,15 +312,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         activityScope.launch {
-            val useModel = !isLocalUtility && reply.action == null &&
-                reply.agent != AgentId.DEVICE && localAi.isReady()
-            agentStatus.text = if (useModel) "NOVA AI • كيعالج الطلب محلياً..." else
-                "${reply.agent.title} • ${reply.agent.subtitle}"
-            val answer = if (useModel) {
-                runCatching { localAi.reply(message, reply.agent) }
+            val canUseModel = !isLocalUtility && reply.action == null &&
+                reply.agent != AgentId.DEVICE
+            val geminiKey = if (canUseModel) geminiCredentials.readApiKey() else null
+            val useGemini = !geminiKey.isNullOrBlank()
+            val useLocalModel = canUseModel && !useGemini && localAi.isReady()
+            agentStatus.text = when {
+                useGemini -> "Google AI Studio • ${AgentModelRouter.modelFor(reply.agent, message)}"
+                useLocalModel -> "NOVA AI • كيعالج الطلب محلياً..."
+                else -> "${reply.agent.title} • ${reply.agent.subtitle}"
+            }
+            val answer = when {
+                useGemini -> runCatching {
+                    geminiClient.generate(
+                        apiKey = geminiKey!!,
+                        model = AgentModelRouter.modelFor(reply.agent, message),
+                        agent = reply.agent,
+                        userMessage = message
+                    )
+                }.getOrElse {
+                    "خطأ في Google AI Studio: ${it.message ?: "تعذر الاتصال بالنموذج."}"
+                }
+                useLocalModel -> runCatching { localAi.reply(message, reply.agent) }
                     .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
-            } else {
-                reply.text
+                else -> reply.text
             }
             addMessage(reply.agent.title, answer)
             performLocalAction(reply.action)
@@ -316,6 +344,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun updateAiControls() {
+        if (::geminiButton.isInitialized) {
+            geminiButton.text = if (geminiCredentials.hasApiKey())
+                "Google AI Studio مرتبط • تغيير المفتاح"
+            else "ربط Google AI Studio"
+        }
         if (localAi.isReady()) {
             aiStatus.text = "النموذج محمّل ويعمل محلياً."
             aiButton.text = "الذكاء الاصطناعي مفعّل"
@@ -327,6 +360,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             aiStatus.text = "النموذج غير مثبت • الحجم التقريبي 584 MB"
             aiButton.text = "تحميل نموذج الذكاء الاصطناعي (584 MB)"
         }
+    }
+
+
+    private fun showGeminiSetupDialog() {
+        val keyInput = EditText(this).apply {
+            hint = if (geminiCredentials.hasApiKey()) "أدخل مفتاحاً جديداً أو اتركه فارغاً" else "مفتاح Google AI Studio"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle("ربط Google AI Studio")
+            .setMessage("أنشئ مفتاح Gemini API من Google AI Studio وأدخله هنا. سيُحفظ مشفراً باستخدام Android Keystore، ولن يظهر داخل الكود أو سجلات المحادثة. الاستخدام المجاني يخضع لحدود الحساب والنموذج.")
+            .setView(keyInput)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ المفتاح", null)
+
+        if (geminiCredentials.hasApiKey()) {
+            builder.setNeutralButton("حذف المفتاح") { _, _ ->
+                geminiCredentials.clearApiKey()
+                updateAiControls()
+                Toast.makeText(this, "تم حذف مفتاح Google AI Studio من هذا الهاتف.", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val key = keyInput.text.toString().trim()
+                if (key.length !in 20..256) {
+                    keyInput.error = "أدخل مفتاح API صالحاً"
+                    return@setOnClickListener
+                }
+                runCatching { geminiCredentials.saveApiKey(key) }
+                    .onSuccess {
+                        dialog.dismiss()
+                        updateAiControls()
+                        Toast.makeText(this, "تم حفظ المفتاح بشكل مشفر. ستُستخدم نماذج Gemini للمهام المناسبة.", Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure {
+                        keyInput.error = "تعذر حفظ المفتاح: ${it.message ?: "خطأ تخزين"}"
+                    }
+            }
+        }
+        dialog.show()
     }
 
     private fun prepareLocalAi() {
