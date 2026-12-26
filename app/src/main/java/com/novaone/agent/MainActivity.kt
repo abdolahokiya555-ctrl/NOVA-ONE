@@ -391,16 +391,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "app:camera" -> Intent("android.media.action.IMAGE_CAPTURE")
             "app:dialer" -> Intent(Intent.ACTION_DIAL)
             else -> {
-                val packageName = when (action) {
-                    "app:youtube" -> "com.google.android.youtube"
-                    "app:whatsapp" -> "com.whatsapp"
-                    "app:instagram" -> "com.instagram.android"
-                    "app:tiktok" -> "com.zhiliaoapp.musically"
-                    "app:telegram" -> "org.telegram.messenger"
-                    "app:chrome" -> "com.android.chrome"
-                    else -> null
+                if (action.startsWith("app_search:")) {
+                    val requested = action.substringAfter(':').trim()
+                    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val matches = packageManager.queryIntentActivities(launcherIntent, 0)
+                    val match = matches.firstOrNull { info ->
+                        info.loadLabel(packageManager).toString().contains(requested, ignoreCase = true)
+                    }
+                    match?.activityInfo?.packageName?.let { packageManager.getLaunchIntentForPackage(it) }
+                } else {
+                    val packageName = when (action) {
+                        "app:youtube" -> "com.google.android.youtube"
+                        "app:whatsapp" -> "com.whatsapp"
+                        "app:instagram" -> "com.instagram.android"
+                        "app:tiktok" -> "com.zhiliaoapp.musically"
+                        "app:telegram" -> "org.telegram.messenger"
+                        "app:chrome" -> "com.android.chrome"
+                        else -> null
+                    }
+                    packageName?.let { packageManager.getLaunchIntentForPackage(it) }
                 }
-                packageName?.let { packageManager.getLaunchIntentForPackage(it) }
             }
         }
         if (intent == null) {
