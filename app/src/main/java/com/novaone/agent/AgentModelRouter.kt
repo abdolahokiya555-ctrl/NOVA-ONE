@@ -5,9 +5,9 @@ package com.novaone.agent
  * Model access still depends on the user's Google AI Studio key and account limits.
  */
 object AgentModelRouter {
-    const val FAST_MODEL = "gemini-helium"
-    const val BALANCED_MODEL = "gemini-4-neon"
-    const val REASONING_MODEL = "gemini-4-carbon"
+    const val FAST_MODEL = "gemini-3.8-flash"
+    const val BALANCED_MODEL = "gemini-3.7-flash"
+    const val REASONING_MODEL = "gemini-4-argon"
 
     fun modelFor(agent: AgentId, message: String): String {
         val text = message.lowercase()
