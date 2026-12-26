@@ -930,7 +930,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
                 return
             }
-            val result = taskExecutor.execute(plan)
+            val result = taskExecutor.execute(plan) { step, state, _ ->
+                val stateLabel = when (state) {
+                    TaskState.RUNNING -> "جاري"
+                    TaskState.SUCCEEDED -> "اكتملت"
+                    TaskState.FAILED -> "تعذرت"
+                    TaskState.CANCELLED -> "أُلغيت"
+                    TaskState.SKIPPED -> "تجاوزت"
+                    TaskState.PENDING -> "في الانتظار"
+                }
+                val stepNumber = plan.steps.indexOfFirst { it.id == step.id } + 1
+                agentStatus.text = stateLabel + " • " + stepNumber + "/" + plan.steps.size + " • " + step.title
+            }
             val failedStep = result.steps.lastOrNull { it.state != TaskState.SUCCEEDED }
             val message = when (result.state) {
                 TaskState.SUCCEEDED -> "تنفذات وتأكدات جميع الخطوات: ${result.steps.size}."
@@ -938,6 +949,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> "توقف التنفيذ عند ${failedStep?.stepId ?: "خطوة غير معروفة"}: ${failedStep?.detail ?: "فشل التحقق"}"
             }
             agentStatus.text = message
+            val stepTitles = plan.steps.associate { it.id to it.title }
+            val executionLog = result.steps.joinToString("\n") { step ->
+                val marker = if (step.state == TaskState.SUCCEEDED) "✓" else "•"
+                marker + " " + (stepTitles[step.stepId] ?: step.stepId)
+            }
+            if (executionLog.isNotBlank()) addMessage("سجل تنفيذ NOVA", executionLog)
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         } catch (cancelled: CancellationException) {
             throw cancelled
