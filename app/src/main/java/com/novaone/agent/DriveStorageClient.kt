@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -134,40 +135,75 @@ class DriveStorageClient {
 
         var offset = 0L
         var completed: JSONObject? = null
-        localFile.inputStream().buffered().use { input ->
+        RandomAccessFile(localFile, "r").use { input ->
             val buffer = ByteArray(CHUNK_SIZE)
-            while (offset < total) {
+            var unchangedAcknowledgements = 0
+            while (offset < total && completed == null) {
                 val wanted = min(CHUNK_SIZE.toLong(), total - offset).toInt()
-                var read = 0
-                while (read < wanted) {
-                    val count = input.read(buffer, read, wanted - read)
-                    if (count < 0) throw IOException("انتهى الملف قبل اكتمال الرفع.")
-                    read += count
-                }
+                input.seek(offset)
+                input.readFully(buffer, 0, wanted)
                 val end = offset + wanted - 1
-                val chunk = connection(uploadUrl, accessToken, "PUT")
-                chunk.doOutput = true
-                chunk.setRequestProperty("Content-Type", mimeType)
-                chunk.setRequestProperty("Content-Range", "bytes $offset-$end/$total")
-                chunk.setFixedLengthStreamingMode(wanted)
-                chunk.outputStream.use { it.write(buffer, 0, wanted) }
-                val code = chunk.responseCode
-                when {
-                    code == 308 -> {
-                        val acknowledged = parseAcknowledgedOffset(chunk.getHeaderField("Range"))
-                        offset = if (acknowledged != null && acknowledged >= offset) {
-                            acknowledged + 1L
-                        } else {
-                            end + 1L
+                try {
+                    val chunk = connection(uploadUrl, accessToken, "PUT")
+                    chunk.doOutput = true
+                    chunk.setRequestProperty("Content-Type", mimeType)
+                    chunk.setRequestProperty("Content-Range", "bytes $offset-$end/$total")
+                    chunk.setFixedLengthStreamingMode(wanted)
+                    try {
+                        chunk.outputStream.use { it.write(buffer, 0, wanted) }
+                        val code = chunk.responseCode
+                        when {
+                            code == 308 -> {
+                                val acknowledged = parseAcknowledgedOffset(chunk.getHeaderField("Range"))
+                                if (acknowledged != null && acknowledged >= offset) {
+                                    val nextOffset = acknowledged + 1L
+                                    unchangedAcknowledgements = if (nextOffset == offset) {
+                                        unchangedAcknowledgements + 1
+                                    } else {
+                                        0
+                                    }
+                                    offset = nextOffset
+                                } else {
+                                    unchangedAcknowledgements += 1
+                                }
+                            }
+                            code in 200..299 -> completed = readJsonBody(chunk)
+                            else -> throw httpError(chunk)
                         }
+                    } finally {
+                        chunk.disconnect()
                     }
-                    code in 200..299 -> {
-                        completed = readJsonBody(chunk)
-                        offset = total
+                } catch (error: IOException) {
+                    // Probe the resumable session before retrying so a lost response
+                    // cannot cause already-accepted bytes to be uploaded twice.
+                    val probe = connection(uploadUrl, accessToken, "PUT")
+                    probe.doOutput = true
+                    probe.setRequestProperty("Content-Range", "bytes */$total")
+                    probe.setFixedLengthStreamingMode(0)
+                    try {
+                        probe.outputStream.use { }
+                        val code = probe.responseCode
+                        when {
+                            code == 308 -> {
+                                val acknowledged = parseAcknowledgedOffset(probe.getHeaderField("Range"))
+                                if (acknowledged != null && acknowledged >= offset) {
+                                    offset = acknowledged + 1L
+                                    unchangedAcknowledgements = 0
+                                } else {
+                                    unchangedAcknowledgements += 1
+                                }
+                            }
+                            code in 200..299 -> completed = readJsonBody(probe)
+                            else -> throw httpError(probe)
+                        }
+                    } finally {
+                        probe.disconnect()
                     }
-                    else -> throw httpError(chunk)
+                    if (completed == null && unchangedAcknowledgements > 3) throw error
                 }
-                chunk.disconnect()
+                if (unchangedAcknowledgements > 3) {
+                    throw IOException("لم يؤكد Google Drive استلام جزء الرفع. أعد المحاولة مع اتصال أكثر استقراراً.")
+                }
             }
         }
         val result = completed ?: throw IOException("انتهى الرفع دون استجابة نهائية من Google Drive.")
