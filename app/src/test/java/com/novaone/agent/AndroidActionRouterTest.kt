@@ -2,6 +2,7 @@ package com.novaone.agent
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidActionRouterTest {
@@ -77,5 +78,59 @@ class AndroidActionRouterTest {
             "a11y:type:Hello NOVA-ONE, I'm ready!",
             AndroidActionRouter.route("اكتب في الحقل: Hello NOVA-ONE, I'm ready!")
         )
+    }
+
+    @Test fun parsesYouTubeSearchAsOpenClickTypeAndSubmit() {
+        assertEquals(
+            listOf(
+                "app:youtube",
+                "a11y:click:Search|بحث",
+                "a11y:type:مراجعة برمجة Kotlin",
+                "a11y:ime_enter"
+            ),
+            AndroidActionRouter.routeSequence("افتح يوتيوب وابحث عن مراجعة برمجة Kotlin")
+        )
+        assertEquals(
+            listOf(
+                "app:youtube",
+                "a11y:click:Search|بحث",
+                "a11y:type:Android accessibility",
+                "a11y:ime_enter"
+            ),
+            AndroidActionRouter.routeSequence("open YouTube and search for Android accessibility")
+        )
+    }
+
+    @Test fun routesEnglishChainedUiActions() {
+        assertEquals(
+            listOf("app:youtube", "a11y:click:Search", "a11y:type:Hello NOVA"),
+            AndroidActionRouter.routeSequence("open YouTube then click Search then type: Hello NOVA")
+        )
+    }
+
+    @Test fun rejectsUnsafeRetriedTapPlans() {
+        val plan = DeviceTaskPlanFactory.create(
+            planId = "unsafe_retry",
+            request = "Tap once",
+            actions = listOf("a11y:click:Continue")
+        ) ?: throw AssertionError("Expected a valid no-retry plan")
+        assertEquals(0, plan.steps.single().retryLimit)
+        assertTrue(plan.steps.single().requiresConfirmation)
+    }
+
+    @Test fun devicePlanFactoryCreatesOrderedDependenciesAndRejectsPartialPlans() {
+        val plan = DeviceTaskPlanFactory.create(
+            planId = "ordered_device",
+            request = "Open YouTube then click Search",
+            actions = listOf("app:youtube", "a11y:click:Search")
+        ) ?: throw AssertionError("Expected the command plan to be valid")
+        assertEquals(emptyList<String>(), plan.steps[0].dependsOn)
+        assertEquals(listOf("step_1"), plan.steps[1].dependsOn)
+        assertTrue(plan.steps[1].requiresConfirmation)
+        assertNull(DeviceTaskPlanFactory.create(
+            planId = "partial",
+            request = "Partially understood",
+            actions = listOf("app:youtube", "unknown:action")
+        ))
     }
 }
