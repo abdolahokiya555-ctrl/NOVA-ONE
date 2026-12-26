@@ -90,17 +90,17 @@ object AgentEngine {
 
     private fun deviceReply(q: String): AgentReply {
         val action = when {
-            hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "wifi"
-            hasAny(q, listOf("بلوتوث", "bluetooth")) -> "bluetooth"
-            hasAny(q, listOf("الكاميرا", "camera")) -> "camera"
-            hasAny(q, listOf("اعدادات", "settings")) -> "settings"
+            hasAny(q, listOf("واي فاي", "wifi", "wi-fi")) -> "settings:wifi"
+            hasAny(q, listOf("بلوتوث", "bluetooth")) -> "settings:bluetooth"
+            hasAny(q, listOf("الكاميرا", "camera")) -> "app:camera"
+            hasAny(q, listOf("اعدادات", "settings")) -> "settings:main"
             else -> null
         }
         val response = when (action) {
-            "wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
-            "bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
-            "camera" -> "غادي نفتح تطبيق الكاميرا."
-            "settings" -> "غادي نفتح إعدادات الهاتف."
+            "settings:wifi" -> "غادي نفتح إعدادات Wi-Fi. اختيار الشبكة وتغيير الاتصال كيبقا بيدك."
+            "settings:bluetooth" -> "غادي نفتح إعدادات Bluetooth. تفعيل الاتصال أو إيقافه كيبقى بيدك."
+            "app:camera" -> "غادي نفتح تطبيق الكاميرا."
+            "settings:main" -> "غادي نفتح إعدادات الهاتف."
             else -> "أنا وكيل الهاتف. الأوامر المتاحة دابا: فتح إعدادات Wi-Fi وBluetooth، الإعدادات العامة، والكاميرا. ما كنبدل حتى إعداد حساس بلا موافقتك."
         }
         return AgentReply(AgentId.DEVICE, response, action)
