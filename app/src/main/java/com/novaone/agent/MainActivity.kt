@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,6 +52,8 @@ import java.util.UUID
 import com.novaone.agent.device.accessibility.AccessibilityController
 import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.DefaultActionExecutor
+import com.novaone.agent.executor.DeviceWorkflowPlan
+import com.novaone.agent.executor.DeviceWorkflowPlanner
 import com.novaone.agent.executor.NovaCommand
 import com.novaone.agent.executor.NovaAction
 
@@ -515,6 +518,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val fromVoice = voiceCommandPending
         voiceCommandPending = false
         addMessage("أنت", message)
+        val deviceWorkflow = DeviceWorkflowPlanner.fromRequest(message)
+        if (deviceWorkflow != null) {
+            performDeviceWorkflow(deviceWorkflow)
+            return
+        }
         val videoQuery = VideoSearchPanel.extractQuery(message)
         if (videoQuery != null) {
             videoSearchPanel.visibility = View.VISIBLE
@@ -1104,6 +1112,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ?: return false
         val expected = android.content.ComponentName(this, NovaAccessibilityService::class.java).flattenToString()
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun performDeviceWorkflow(plan: DeviceWorkflowPlan) {
+        val steps = plan.steps.mapIndexed { index, command ->
+            val description = when (command.action) {
+                NovaAction.OPEN_APP -> "فتح تطبيق ${command.params["label"].orEmpty()}"
+                NovaAction.ACCESSIBILITY_TAP -> "الضغط على ${command.params["text"].orEmpty()}"
+                NovaAction.ACCESSIBILITY_TYPE -> "كتابة عبارة البحث"
+                else -> command.intent
+            }
+            "${index + 1}. $description"
+        }.joinToString("\n")
+        AlertDialog.Builder(this)
+            .setTitle("مهمة هاتف متعددة الخطوات")
+            .setMessage(
+                "${plan.title}\n\n$steps\n\nغادي ينفذ NOVA هاد الخطوات بالترتيب. كل خطوة خاصها تنجح وتتعطى نتيجة قابلة للتحقق. إذا فشلت خطوة، غادي يوقف وما يكملش. خاص تفعيل خدمة إمكانية الوصول."
+            )
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تأكيد وتنفيذ") { _, _ ->
+                activityScope.launch {
+                    addMessage("NOVA • تنفيذ المهام", "بدأ تنفيذ: ${plan.title}")
+                    val executor = DefaultActionExecutor(
+                        this@MainActivity,
+                        AccessibilityController(this@MainActivity)
+                    )
+                    for ((index, command) in plan.steps.withIndex()) {
+                        val result = executor.execute(command)
+                        val statusText = when (result.status) {
+                            ActionStatus.VERIFIED_SUCCESS -> "نجحت وتأكدت"
+                            ActionStatus.UNVERIFIED -> "تم قبولها لكن النتيجة غير مؤكدة"
+                            ActionStatus.FAILED -> "فشلت"
+                            ActionStatus.PERMISSION_REQUIRED -> "تحتاج صلاحية"
+                            ActionStatus.CONFIRMATION_REQUIRED -> "تحتاج تأكيداً إضافياً"
+                        }
+                        addMessage(
+                            "NOVA • الخطوة ${index + 1}",
+                            "$statusText • ${result.code}\n${result.message}"
+                        )
+                        if (result.status != ActionStatus.VERIFIED_SUCCESS) {
+                            addMessage(
+                                "NOVA • توقّف التنفيذ",
+                                "توقفت المهمة عند الخطوة ${index + 1}. لم أنفذ الخطوات المتبقية."
+                            )
+                            return@launch
+                        }
+                        if (index < plan.steps.lastIndex) delay(650L)
+                    }
+                    addMessage("NOVA • النتيجة", "اكتمل البحث. جميع الخطوات الأربع أعطت نتيجة تحقق.")
+                }
+            }
+            .show()
     }
 
     private fun performLocalAction(
