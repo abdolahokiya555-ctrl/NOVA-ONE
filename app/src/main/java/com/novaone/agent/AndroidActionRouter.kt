@@ -59,6 +59,14 @@ object AndroidActionRouter {
         return parts.map { part -> route(part) ?: return emptyList() }
     }
 
+    fun looksLikeDeviceCommand(message: String): Boolean {
+        val q = normalize(message)
+        val commandLead = Regex(
+            "^(?:(?:عافاك|من فضلك|بغيتك|بغيت|please|can you)\\s+)*(?:افتح|فتح|شغل|قلب|ابحث|اضغط|انقر|كليك|اكتب|كتب|مرر|سكرول|اسحب|رجع|ارجع|افعل|دير|شوف|open|launch|search|find|click|tap|press|type|scroll|swipe|go back|do)(?:\\s|$)"
+        )
+        return commandLead.containsMatchIn(q)
+    }
+
     fun route(message: String): String? {
         val q = normalize(message)
         val original = message.trim()
