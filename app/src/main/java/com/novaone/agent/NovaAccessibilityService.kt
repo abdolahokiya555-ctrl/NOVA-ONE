@@ -78,7 +78,7 @@ class NovaAccessibilityService : AccessibilityService() {
         if (value.isBlank() || value.length > 500) return false
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!focused.isEditable || !focused.isEnabled) return false
+        if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
         val arguments = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
