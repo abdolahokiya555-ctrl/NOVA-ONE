@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.os.Environment
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -1026,19 +1027,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
             val result = tts?.setLanguage(Locale("ar"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) ttsReady = false
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                ttsReady = false
+            }
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread {
+                        avatarView?.setSpeaking(true)
+                        avatarView?.setAttention(true)
+                    }
+                }
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread {
+                        avatarView?.setSpeaking(false)
+                        avatarView?.setAttention(false)
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread {
+                        avatarView?.setSpeaking(false)
+                        avatarView?.setAttention(false)
+                    }
+                }
+            })
         }
     }
 
     private fun speak(text: String) {
         if (!ttsReady) return
-        avatarView?.setSpeaking(true)
-        avatarView?.setAttention(true)
-        val duration = (text.length * 58L).coerceIn(1800L, 14000L)
-        avatarView?.postDelayed({
-            avatarView?.setSpeaking(false)
-            avatarView?.setAttention(false)
-        }, duration)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
     }
 
