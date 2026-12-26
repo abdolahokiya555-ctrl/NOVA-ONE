@@ -1,6 +1,36 @@
 package com.novaone.agent
 
 /**
+ * Low-friction default: routine navigation and data entry run without repeated
+ * prompts. Destructive, financial, publishing, sharing, and send actions require
+ * one explicit approval before the plan starts.
+ */
+object DeviceActionRiskPolicy {
+    private val sensitiveLabels = listOf(
+        "delete", "remove", "erase", "clear data", "factory reset",
+        "buy", "purchase", "pay", "payment", "checkout", "transfer",
+        "send", "submit", "publish", "post", "share", "confirm",
+        "unsubscribe", "حذف", "مسح", "إزالة", "ازالة", "شراء", "اشتر",
+        "دفع", "ادفع", "إرسال", "ارسال", "أرسل", "ارسل", "نشر",
+        "شارك", "مشاركة", "تحويل", "تأكيد", "تاكيد", "موافق",
+        "اشتراك", "إلغاء الاشتراك", "الغاء الاشتراك", "إعادة ضبط المصنع"
+    )
+
+    fun requiresConfirmation(action: DeviceAction, argument: String): Boolean {
+        if (action != DeviceAction.CLICK_LABEL) return false
+        val normalized = argument.lowercase()
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace(Regex("\\s+"), " ").trim()
+        return sensitiveLabels.any { label ->
+            val token = label.lowercase()
+                .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(token) + "([^\\p{L}\\p{N}]|$)")
+                .containsMatchIn(normalized)
+        }
+    }
+}
+
+/**
  * Converts only explicit allow-listed router actions into a sequential task plan.
  * Unsupported actions reject the whole plan; partial execution is never returned.
  */
