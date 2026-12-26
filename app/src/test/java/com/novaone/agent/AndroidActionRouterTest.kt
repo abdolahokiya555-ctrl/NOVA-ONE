@@ -41,4 +41,41 @@ class AndroidActionRouterTest {
         assertNull(AndroidActionRouter.route("صيفط رسالة لفلان"))
         assertNull(AndroidActionRouter.route("اتصل بفلان"))
     }
+
+    @Test fun routesChainedCommandsInOrderAndPreservesTypedText() {
+        assertEquals(
+            listOf("app:youtube", "a11y:click:Search", "a11y:type:My Video 2026"),
+            AndroidActionRouter.routeSequence(
+                "افتح يوتيوب ثم اضغط على Search ثم اكتب في الحقل: My Video 2026"
+            )
+        )
+    }
+
+    @Test fun rejectsPartiallyRecognizedCommandChain() {
+        assertEquals(
+            emptyList<String>(),
+            AndroidActionRouter.routeSequence("افتح يوتيوب ثم افعل شيئاً غير معروف")
+        )
+    }
+
+    @Test fun keepsSingleCommandCompatibility() {
+        assertEquals(
+            listOf("settings:wifi"),
+            AndroidActionRouter.routeSequence("افتح إعدادات الواي فاي")
+        )
+    }
+
+    @Test fun deviceAgentReturnsExecutableActionIdentifiers() {
+        assertEquals("settings:wifi", AgentEngine.reply("wifi", AgentId.DEVICE).action)
+        assertEquals("settings:bluetooth", AgentEngine.reply("bluetooth", AgentId.DEVICE).action)
+        assertEquals("app:camera", AgentEngine.reply("camera", AgentId.DEVICE).action)
+        assertEquals("settings:main", AgentEngine.reply("settings", AgentId.DEVICE).action)
+    }
+
+    @Test fun preservesCapitalizationAndPunctuationInTypedText() {
+        assertEquals(
+            "a11y:type:Hello NOVA-ONE, I'm ready!",
+            AndroidActionRouter.route("اكتب في الحقل: Hello NOVA-ONE, I'm ready!")
+        )
+    }
 }
