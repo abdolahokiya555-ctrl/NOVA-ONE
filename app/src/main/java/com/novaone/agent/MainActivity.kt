@@ -592,6 +592,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun safeDriveFileName(rawName: String): String {
+        val leaf = rawName.substringAfterLast('/').substringAfterLast('\\\\')
+        val cleaned = buildString {
+            leaf.forEach { character ->
+                if (character.code >= 32 && character !in charArrayOf('/', '\\\\', ':', '*', '?', '"', '<', '>', '|')) {
+                    append(character)
+                } else {
+                    append('_')
+                }
+            }
+        }.replace("..", "_").trim().trim('.')
+        return cleaned.take(150).ifBlank { "drive-file" }
+    }
+
     private fun downloadDriveFile(
         accessToken: String,
         folderId: String,
@@ -599,8 +613,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ) {
         activityScope.launch {
             try {
-                val downloadDirectory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
-                val destination = File(downloadDirectory, storedFile.name)
+                val downloadDirectory = (getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir).canonicalFile
+                downloadDirectory.mkdirs()
+                val safeName = safeDriveFileName(storedFile.name)
+                val destination = File(downloadDirectory, safeName).canonicalFile
+                check(destination.parentFile == downloadDirectory) { "اسم الملف غير آمن للتنزيل." }
                 driveStorage.downloadFile(accessToken, folderId, storedFile.id, destination)
                 Toast.makeText(
                     this@MainActivity,
