@@ -14,47 +14,67 @@ object AndroidActionRouter {
         "chrome" to listOf("chrome", "كروم", "المتصفح")
     )
 
+    private val youtubeSearchPatterns = listOf(
+        Regex(
+            "^\\s*(?:افتح|فتح|شغل|open|launch)\\s+(?:تطبيق\\s+)?(?:يوتيوب|youtube)\\s*(?:(?:ثم|و|and then|and)\\s*)?(?:ابحث عن|بحث عن|قلب على|قلب ليا على|search for)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ),
+        Regex(
+            "^\\s*(?:ابحث عن|بحث عن|قلب على|قلب ليا على|search for)\\s+(.+?)\\s+(?:في|على|in|on)\\s+(?:يوتيوب|youtube)\\s*$",
+            RegexOption.IGNORE_CASE
+        )
+    )
+
     /**
-     * Converts an explicitly chained command into an ordered allow-listed action list.
-     * A partially understood chain is rejected rather than executing only its first half.
+     * Converts a clearly expressed multi-step instruction into an ordered allow-listed
+     * action list. If any segment is not understood, the entire chain is rejected.
      */
     fun routeSequence(message: String): List<String> {
-        val youtubeSearch = Regex(
-            "^\\s*(?:افتح|فتح|شغل|open|launch)\\s+(?:تطبيق\\s+)?(?:يوتيوب|youtube)\\s*(?:ثم\\s*|و\\s*|and\\s*)?(?:ابحث عن|قلب على|search for)\\s+(.+)$",
-            RegexOption.IGNORE_CASE
-        ).matchEntire(message.trim())
-        if (youtubeSearch != null) {
-            val query = youtubeSearch.groupValues[1].trim()
-            if (query.isNotBlank() && query.length <= 500) {
-                return listOf("app:youtube", "a11y:click:Search|بحث", "a11y:type:$query", "a11y:ime_enter")
+        val youtubeQuery = youtubeSearchPatterns.firstNotNullOfOrNull { it.matchEntire(message.trim()) }
+            ?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'')
+        if (youtubeQuery != null) {
+            if (youtubeQuery.isNotBlank() && youtubeQuery.length <= 500) {
+                return listOf(
+                    "app:youtube",
+                    "a11y:click:Search|بحث",
+                    "a11y:type:$youtubeQuery",
+                    "a11y:ime_enter"
+                )
             }
             return emptyList()
         }
 
-        val separators = Regex("\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then|and|\\s+و(?=(?:ابحث|قلب|اضغط|انقر|اكتب|افتح|شغل)))\\s*", RegexOption.IGNORE_CASE)
+        // Split only when a separator is followed by another recognized command.
+        // This preserves ordinary words such as "and" or "then" inside typed text.
+        val separators = Regex(
+            "\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then|and)\\s*(?=(?:افتح|فتح|شغل|اضغط|انقر|كليك|اكتب|كتب|مرر|اسحب|رجع|ارجع|open|launch|click|tap|press|type|scroll|swipe|go back)(?:\\s|:))|\\s+و(?=(?:ابحث|قلب|اضغط|انقر|اكتب|افتح|شغل))",
+            RegexOption.IGNORE_CASE
+        )
         if (!separators.containsMatchIn(message)) {
             return route(message)?.let(::listOf).orEmpty()
         }
+
         val parts = message.trim().split(separators).map(String::trim).filter(String::isNotEmpty)
         if (parts.size !in 2..10) return emptyList()
-        val actions = parts.map { part -> route(part) ?: return emptyList() }
-        return actions
+        return parts.map { part -> route(part) ?: return emptyList() }
     }
 
     fun route(message: String): String? {
         val q = normalize(message)
-
-        // Cross-app actions are accepted only as explicit, direct user commands.
         val original = message.trim()
+
         val tapPrefixes = listOf("اضغط على ", "انقر على ", "كليك على ", "click ", "tap ", "press ")
         tapPrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let { prefix ->
             val target = original.substring(prefix.length).trim().trim('"', '\'', '؟', '.', '!')
             if (target.isNotBlank() && target.length <= 80) return "a11y:click:$target"
         }
 
-        val typePrefixes = listOf("اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:", "type:", "enter text:")
-        typePrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let {
-            val value = original.substringAfter(':', "").trim()
+        val typePrefixes = listOf(
+            "اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:",
+            "type:", "enter text:"
+        )
+        typePrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let { prefix ->
+            val value = original.substring(prefix.length).trim()
             if (value.isNotBlank() && value.length <= 500) return "a11y:type:$value"
         }
 
