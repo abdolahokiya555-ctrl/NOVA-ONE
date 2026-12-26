@@ -761,78 +761,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private suspend fun performLocalActions(actions: List<String>) {
         if (actions.isEmpty()) return
 
-        val steps = actions.mapIndexed { index, action ->
-            val parsed = action.split(':', limit = 3)
-            val argument = parsed.getOrNull(2).orEmpty()
-            val stepId = "step_${index + 1}"
-            val actionType: DeviceAction
-            val stepArgument: String
-            val requiresConfirmation: Boolean
-            when {
-                action.startsWith("a11y:click:") -> {
-                    actionType = DeviceAction.CLICK_LABEL
-                    stepArgument = argument
-                    requiresConfirmation = true
-                }
-                action.startsWith("a11y:type:") -> {
-                    actionType = DeviceAction.SET_FOCUSED_TEXT
-                    stepArgument = argument
-                    requiresConfirmation = true
-                }
-                action == "a11y:scroll:forward" -> {
-                    actionType = DeviceAction.SCROLL_FORWARD
-                    stepArgument = ""
-                    requiresConfirmation = false
-                }
-                action == "a11y:scroll:backward" -> {
-                    actionType = DeviceAction.SCROLL_BACKWARD
-                    stepArgument = ""
-                    requiresConfirmation = false
-                }
-                action.startsWith("a11y:swipe:") -> {
-                    actionType = DeviceAction.SWIPE
-                    stepArgument = argument
-                    requiresConfirmation = false
-                }
-                action == "a11y:back" -> {
-                    actionType = DeviceAction.GO_BACK
-                    stepArgument = ""
-                    requiresConfirmation = false
-                }
-                action == "a11y:ime_enter" -> {
-                    actionType = DeviceAction.PRESS_IME_ACTION
-                    stepArgument = ""
-                    requiresConfirmation = true
-                }
-                action.startsWith("app:") || action.startsWith("app_search:") ||
-                    action.startsWith("settings:") -> {
-                    actionType = DeviceAction.LAUNCH_APP
-                    stepArgument = action
-                    requiresConfirmation = false
-                }
-                else -> {
-                    Toast.makeText(this, "هاد الإجراء غير مدعوم من محرك المهام الحالي: $action", Toast.LENGTH_LONG).show()
-                    return
-                }
-            }
-            TaskStep(
-                id = stepId,
-                title = actionType.name,
-                action = actionType,
-                argument = stepArgument,
-                dependsOn = if (index == 0) emptyList() else listOf("step_$index"),
-                successCondition = "Android state verified after action",
-                timeoutMs = 15_000L,
-                retryLimit = 0,
-                requiresConfirmation = requiresConfirmation
-            )
+        val plan = DeviceTaskPlanFactory.create(
+            planId = "ui_${System.currentTimeMillis()}",
+            request = actions.joinToString(" then "),
+            actions = actions
+        )
+        if (plan == null) {
+            Toast.makeText(this, "رفضت NOVA الخطة لأنها تحتوي خطوة غير مدعومة أو غير صالحة.", Toast.LENGTH_LONG).show()
+            return
         }
 
-        val plan = TaskPlan(
-            id = "ui_${System.currentTimeMillis()}",
-            request = actions.joinToString(" then "),
-            steps = steps
-        )
         try {
             if (!NovaAccessibilityService.isConnected()) {
                 AlertDialog.Builder(this)
