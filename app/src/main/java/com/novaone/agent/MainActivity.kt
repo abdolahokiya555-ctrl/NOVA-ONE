@@ -132,8 +132,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(accent, 14)
             setOnClickListener { prepareLocalAi() }
         }
+        val accessibilityButton = Button(this).apply {
+            text = "تفعيل التحكم داخل التطبيقات"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 14)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("صلاحية التحكم")
+                    .setMessage("فعّل خدمة NOVA-ONE من قائمة خدمات إمكانية الوصول في Android. بعد التفعيل تقدر تستخدم الضغط على العناصر، السحب، التمرير والكتابة في الحقل النشيط. كل ضغطة أو كتابة كتطلب تأكيدك.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("فتح الإعدادات") { _, _ ->
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                    .show()
+            }
+        }
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
+        statusCard.addView(accessibilityButton)
 
         val agentsTitle = TextView(this).apply {
             text = "الوكلاء المتخصصون"
@@ -382,6 +399,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun performLocalAction(action: String?) {
         if (action == null) return
+        if (action.startsWith("a11y:")) {
+            performAccessibilityCommand(action)
+            return
+        }
         val intent = when (action) {
             "settings:wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
             "settings:bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -422,6 +443,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق أو الصفحة فالهاتف.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+
+    private fun performAccessibilityCommand(action: String) {
+        if (!NovaAccessibilityService.isConnected()) {
+            AlertDialog.Builder(this)
+                .setTitle("خدمة التحكم غير مفعّلة")
+                .setMessage("فعّل NOVA-ONE من إعدادات إمكانية الوصول، ثم أعد إرسال الأمر.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("فتح الإعدادات") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                .show()
+            return
+        }
+
+        val parts = action.split(':', limit = 3)
+        val operation = parts.getOrNull(1) ?: return
+        val argument = parts.getOrNull(2).orEmpty()
+        when (operation) {
+            "click" -> AlertDialog.Builder(this)
+                .setTitle("تأكيد الضغط")
+                .setMessage("غادي نضغط على العنصر المطابق للنص: «$argument» داخل الشاشة الحالية. تأكد من اسم العنصر والعملية قبل المتابعة.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تأكيد الضغط") { _, _ ->
+                    val done = NovaAccessibilityService.clickVisibleText(argument)
+                    showAccessibilityResult(done, "تم إرسال أمر الضغط.")
+                }
+                .show()
+            "type" -> AlertDialog.Builder(this)
+                .setTitle("تأكيد الكتابة")
+                .setMessage("غادي نكتب النص الذي طلبته داخل حقل الإدخال النشيط حالياً. راجع الحقل المفتوح قبل المتابعة. حقول كلمات المرور محمية.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تأكيد الكتابة") { _, _ ->
+                    val done = NovaAccessibilityService.typeIntoFocusedField(argument)
+                    showAccessibilityResult(done, "تم إرسال النص إلى حقل الإدخال.")
+                }
+                .show()
+            "scroll" -> {
+                val done = NovaAccessibilityService.scroll(argument)
+                showAccessibilityResult(done, "تم تنفيذ التمرير.")
+            }
+            "swipe" -> {
+                val done = NovaAccessibilityService.swipe(argument)
+                showAccessibilityResult(done, "تم إرسال حركة السحب.")
+            }
+            "back" -> {
+                val done = NovaAccessibilityService.goBack()
+                showAccessibilityResult(done, "تم إرسال أمر الرجوع.")
+            }
+        }
+    }
+
+    private fun showAccessibilityResult(success: Boolean, successMessage: String) {
+        val message = if (success) successMessage
+        else "ما قدرش Android ينفذ الأمر في الشاشة الحالية. تأكد من العنصر أو الحقل وحاول مرة أخرى."
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun addMessage(sender: String, message: String) {
