@@ -13,7 +13,7 @@ import android.speech.tts.TextToSpeech
 import android.os.Environment
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.Scope
+import com.google.android.gms.common.api.Scope
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
