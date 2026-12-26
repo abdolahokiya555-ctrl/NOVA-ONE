@@ -28,12 +28,12 @@ object DeviceTaskPlanFactory {
                 action.startsWith("a11y:click:") -> {
                     type = DeviceAction.CLICK_LABEL
                     value = argument
-                    confirmation = true
+                    confirmation = DeviceActionRiskPolicy.requiresConfirmation(type, value)
                 }
                 action.startsWith("a11y:type:") -> {
                     type = DeviceAction.SET_FOCUSED_TEXT
                     value = argument
-                    confirmation = true
+                    confirmation = false
                 }
                 action == "a11y:scroll:forward" -> {
                     type = DeviceAction.SCROLL_FORWARD
@@ -58,7 +58,7 @@ object DeviceTaskPlanFactory {
                 action == "a11y:ime_enter" -> {
                     type = DeviceAction.PRESS_IME_ACTION
                     value = ""
-                    confirmation = true
+                    confirmation = false
                 }
                 action.startsWith("app:") ||
                     action.startsWith("app_search:") ||
