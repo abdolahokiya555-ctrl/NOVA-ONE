@@ -15,7 +15,7 @@ NOVA-ONE is an Android-first assistant built with Kotlin. Development version: *
 - Cross-app commands for opening installed apps and system settings, tapping a visible item by its exact label, entering text into the currently focused non-password field, scrolling, swiping, and going back.
 - In-app confirmation dialogs for tap and text-entry actions. The floating panel requires the user to press its Execute button before running an explicit command.
 - Arabic-capable speech input through Android speech recognition; the floating panel can also use the microphone button on the installed keyboard for dictation.
-- Local conversation history using Preferences DataStore, limited to the latest 40 messages.
+- Local conversation history using Preferences DataStore, limited to the latest 40 messages. Gemini keeps the latest 10 complete turns separately for each specialist agent; stateless model steps are stored on-device and resent with later requests.
 - Text-to-speech where supported by the device.
 
 ## Choose an AI engine
@@ -76,7 +76,7 @@ The service does not continuously inspect app content and does not record, uploa
 - Local Gemma inference stays on-device after the model has been downloaded.
 - When a Gemini key is configured, ordinary chat prompts are sent to Google's Gemini service for inference.
 - The Gemini key is encrypted at rest using Android Keystore and is not placed in source code or request URLs.
-- Gemini requests set `store: false`; this is a request option and does not replace Google's published service terms and account controls.
+- Gemini requests set `store: false`; the app stores the model's returned interaction steps locally for the latest 10 turns per agent and resends that history on future requests. Clearing the conversation also clears the saved Gemini steps. This request option does not replace Google's published service terms and account controls.
 - Conversation history is stored locally in app storage.
 - Voice recognition behavior depends on the speech provider configured on the device.
 - Phone actions are parsed locally from explicit user commands and are kept separate from the model response.
