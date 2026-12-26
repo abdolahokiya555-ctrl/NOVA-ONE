@@ -381,15 +381,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun performLocalAction(action: String?) {
+        if (action == null) return
         val intent = when (action) {
-            "wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
-            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-            "settings" -> Intent(Settings.ACTION_SETTINGS)
-            "camera" -> Intent("android.media.action.IMAGE_CAPTURE")
-            else -> return
+            "settings:wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
+            "settings:bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "settings:main" -> Intent(Settings.ACTION_SETTINGS)
+            "settings:sound" -> Intent(Settings.ACTION_SOUND_SETTINGS)
+            "settings:display" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+            "app:camera" -> Intent("android.media.action.IMAGE_CAPTURE")
+            "app:dialer" -> Intent(Intent.ACTION_DIAL)
+            else -> {
+                val packageName = when (action) {
+                    "app:youtube" -> "com.google.android.youtube"
+                    "app:whatsapp" -> "com.whatsapp"
+                    "app:instagram" -> "com.instagram.android"
+                    "app:tiktok" -> "com.zhiliaoapp.musically"
+                    "app:telegram" -> "org.telegram.messenger"
+                    "app:chrome" -> "com.android.chrome"
+                    else -> null
+                }
+                packageName?.let { packageManager.getLaunchIntentForPackage(it) }
+            }
         }
-        try { startActivity(intent) }
-        catch (_: Exception) { Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق فالهاتف.", Toast.LENGTH_SHORT).show() }
+        if (intent == null) {
+            Toast.makeText(this, "التطبيق غير مثبت أو ما قدرش Android يفتحو.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "ماقدرتش نفتح هاد التطبيق أو الصفحة فالهاتف.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun addMessage(sender: String, message: String) {
