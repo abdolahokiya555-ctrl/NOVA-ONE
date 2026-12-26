@@ -22,6 +22,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * User-enabled accessibility controller with a small accessibility overlay.
@@ -33,6 +34,15 @@ class NovaAccessibilityService : AccessibilityService() {
         @Volatile private var activeService: NovaAccessibilityService? = null
 
         fun isConnected(): Boolean = activeService != null
+        fun screenRevision(): Long = activeService?.eventRevision?.get() ?: -1L
+        fun activeWindowPackage(): String? =
+            activeService?.rootInActiveWindow?.packageName?.toString()
+        fun isLabelVisible(label: String): Boolean =
+            activeService?.hasVisibleLabel(label) ?: false
+        fun hasSafeFocusedField(): Boolean =
+            activeService?.safeFocusedField() ?: false
+        fun focusedTextEquals(value: String): Boolean =
+            activeService?.focusedTextEquals(value) ?: false
         fun submitVoiceCommand(command: String) {
             val service = activeService ?: return
             if (command.isBlank() || command.length > 500) return
@@ -53,6 +63,7 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val eventRevision = AtomicLong(0L)
     private val windows by lazy { getSystemService(Context.WINDOW_SERVICE) as WindowManager }
     private var bubble: TextView? = null
     private var commandPanel: LinearLayout? = null
@@ -65,7 +76,8 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
-        // Intentionally do not inspect, log, capture, or store app content.
+        // Count UI events only. Never read, log, capture, or retain their content.
+        if (event != null) eventRevision.incrementAndGet()
     }
 
     override fun onInterrupt() = Unit
@@ -314,6 +326,39 @@ class NovaAccessibilityService : AccessibilityService() {
             if (success) successMessage else "ما قدرش Android ينفذ الأمر في الشاشة الحالية.",
             Toast.LENGTH_LONG
         ).show()
+    }
+
+    private fun hasVisibleLabel(label: String): Boolean {
+        val clean = label.trim()
+        if (clean.isEmpty() || clean.length > 120) return false
+        val root = rootInActiveWindow ?: return false
+        return containsLabel(root, clean)
+    }
+
+    private fun containsLabel(node: AccessibilityNodeInfo, label: String): Boolean {
+        if (!node.isVisibleToUser) return false
+        val nodeText = node.text?.toString()?.trim()
+        val description = node.contentDescription?.toString()?.trim()
+        if (nodeText.equals(label, ignoreCase = true) ||
+            description.equals(label, ignoreCase = true)) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            if (containsLabel(child, label)) return true
+        }
+        return false
+    }
+
+    private fun safeFocusedField(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return focused.isEditable && focused.isEnabled && !focused.isPassword
+    }
+
+    private fun focusedTextEquals(value: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
+        return focused.text?.toString() == value
     }
 
     private fun clickLabel(label: String): Boolean {
