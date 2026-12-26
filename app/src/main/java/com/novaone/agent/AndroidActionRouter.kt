@@ -19,7 +19,19 @@ object AndroidActionRouter {
      * A partially understood chain is rejected rather than executing only its first half.
      */
     fun routeSequence(message: String): List<String> {
-        val separators = Regex("\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\s*", RegexOption.IGNORE_CASE)
+        val youtubeSearch = Regex(
+            "^\\\\s*(?:افتح|فتح|شغل|open|launch)\\\\s+(?:تطبيق\\\\s+)?(?:يوتيوب|youtube)\\\\s*(?:ثم\\\\s*|و\\\\s*)?(?:ابحث عن|قلب على|search for)\\\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(message.trim())
+        if (youtubeSearch != null) {
+            val query = youtubeSearch.groupValues[1].trim()
+            if (query.isNotBlank() && query.length <= 500) {
+                return listOf("app:youtube", "a11y:click:Search|بحث", "a11y:type:$query", "a11y:ime_enter")
+            }
+            return emptyList()
+        }
+
+        val separators = Regex("\\\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\\\s*", RegexOption.IGNORE_CASE)
         if (!separators.containsMatchIn(message)) {
             return route(message)?.let(::listOf).orEmpty()
         }
