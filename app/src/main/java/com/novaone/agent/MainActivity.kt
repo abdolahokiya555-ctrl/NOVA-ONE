@@ -29,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -792,6 +793,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             agentStatus.text = message
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             val message = "فشل محرك المهام: ${error.message ?: error::class.java.simpleName}"
             agentStatus.text = message
