@@ -132,26 +132,31 @@ class TaskPlanExecutor(
             val completed = mutableSetOf<String>()
             var terminalState = TaskState.SUCCEEDED
 
+            // Collect every required approval before the first side effect. This keeps
+            // confirmation dialogs in NOVA's foreground before launching another app.
+            for (step in plan.steps.filter { it.requiresConfirmation }) {
+                val confirmed = try {
+                    withTimeout(60_000L) { runtime.confirm(step) }
+                } catch (_: TimeoutCancellationException) {
+                    results += StepResult(step.id, TaskState.CANCELLED, 0, "Confirmation timed out")
+                    terminalState = TaskState.CANCELLED
+                    break
+                }
+                if (!confirmed) {
+                    results += StepResult(step.id, TaskState.CANCELLED, 0, "User did not confirm")
+                    terminalState = TaskState.CANCELLED
+                    break
+                }
+            }
+            if (terminalState == TaskState.CANCELLED) {
+                return@execute TaskExecutionResult(plan.id, terminalState, results)
+            }
+
             for (step in plan.steps) {
                 if (step.dependsOn.any { it !in completed }) {
                     results += StepResult(step.id, TaskState.SKIPPED, 0, "Dependency did not succeed")
                     terminalState = TaskState.FAILED
                     break
-                }
-
-                if (step.requiresConfirmation) {
-                    val confirmed = try {
-                        withTimeout(60_000L) { runtime.confirm(step) }
-                    } catch (_: TimeoutCancellationException) {
-                        results += StepResult(step.id, TaskState.CANCELLED, 0, "Confirmation timed out")
-                        terminalState = TaskState.CANCELLED
-                        break
-                    }
-                    if (!confirmed) {
-                        results += StepResult(step.id, TaskState.CANCELLED, 0, "User did not confirm")
-                        terminalState = TaskState.CANCELLED
-                        break
-                    }
                 }
 
                 var attempts = 0
