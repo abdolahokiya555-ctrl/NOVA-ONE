@@ -85,7 +85,7 @@ class NovaAvatarView @JvmOverloads constructor(
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             program = createProgram(vertexShader, fragmentShader)
-            sphere = Sphere(28, 36)
+            sphere = Sphere(22, 28)
             startTime = System.nanoTime()
         }
 
