@@ -87,7 +87,6 @@ object TaskPlanValidator {
                 DeviceAction.SET_FOCUSED_TEXT -> if (step.argument.isBlank() || step.argument.length > 500) errors += "Invalid text value: ${step.id}"
                 DeviceAction.SWIPE -> if (step.argument !in setOf("up", "down", "left", "right")) errors += "Invalid swipe direction: ${step.id}"
                 DeviceAction.WAIT_FOR_STATE -> if (step.argument.isBlank() || step.argument.length > 120) errors += "Invalid wait condition: ${step.id}"
-                DeviceAction.PRESS_IME_ACTION -> Unit
                 DeviceAction.INSPECT_WINDOW,
                 DeviceAction.SCROLL_FORWARD,
                 DeviceAction.SCROLL_BACKWARD,
