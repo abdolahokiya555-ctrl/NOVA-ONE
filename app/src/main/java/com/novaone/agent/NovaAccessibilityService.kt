@@ -63,9 +63,8 @@ class NovaAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        removeOverlay(commandPanel)
+        hideCommandPanel()
         removeOverlay(bubble)
-        commandPanel = null
         bubble = null
         if (activeService === this) activeService = null
         super.onDestroy()
@@ -182,8 +181,15 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     private fun hideCommandPanel() {
+        commandInput?.let { field ->
+            runCatching {
+                val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                keyboard.hideSoftInputFromWindow(field.windowToken, 0)
+            }
+        }
         removeOverlay(commandPanel)
         commandPanel = null
+        commandInput = null
     }
 
     private fun removeOverlay(view: View?) {
