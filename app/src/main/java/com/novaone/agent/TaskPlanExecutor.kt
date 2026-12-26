@@ -1,6 +1,8 @@
 package com.novaone.agent
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 enum class TaskState { PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, CANCELLED }
 
@@ -123,24 +125,29 @@ class TaskPlanExecutor(
                 while (attempts <= step.retryLimit) {
                     attempts++
                     try {
-                        val precondition = runtime.checkPrecondition(step)
-                        if (!precondition.succeeded) {
-                            result = StepResult(step.id, TaskState.FAILED, attempts, "Precondition: ${precondition.detail}")
-                            break
+                        result = withTimeout(step.timeoutMs) {
+                            val precondition = runtime.checkPrecondition(step)
+                            if (!precondition.succeeded) {
+                                StepResult(step.id, TaskState.FAILED, attempts, "Precondition: ${precondition.detail}")
+                            } else {
+                                val action = runtime.perform(step)
+                                if (!action.succeeded) {
+                                    StepResult(step.id, TaskState.FAILED, attempts, "Action: ${action.detail}")
+                                } else {
+                                    val verification = runtime.verify(step)
+                                    if (verification.succeeded) {
+                                        StepResult(step.id, TaskState.SUCCEEDED, attempts, verification.detail)
+                                    } else {
+                                        StepResult(step.id, TaskState.FAILED, attempts, "Verification: ${verification.detail}")
+                                    }
+                                }
+                            }
                         }
-                        val action = runtime.perform(step)
-                        if (!action.succeeded) {
-                            result = StepResult(step.id, TaskState.FAILED, attempts, "Action: ${action.detail}")
-                            if (attempts <= step.retryLimit) continue
-                            break
-                        }
-                        val verification = runtime.verify(step)
-                        result = if (verification.succeeded) {
-                            StepResult(step.id, TaskState.SUCCEEDED, attempts, verification.detail)
-                        } else {
-                            StepResult(step.id, TaskState.FAILED, attempts, "Verification: ${verification.detail}")
-                        }
-                        if (result.state == TaskState.SUCCEEDED || attempts > step.retryLimit) break
+                        if (result.state == TaskState.SUCCEEDED) break
+                        if (attempts > step.retryLimit || result.detail.startsWith("Precondition:")) break
+                    } catch (timeout: TimeoutCancellationException) {
+                        result = StepResult(step.id, TaskState.FAILED, attempts, "Timeout after ${step.timeoutMs} ms")
+                        if (attempts > step.retryLimit) break
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
