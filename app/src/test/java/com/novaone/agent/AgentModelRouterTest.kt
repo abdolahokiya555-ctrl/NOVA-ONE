@@ -29,6 +29,13 @@ class AgentModelRouterTest {
     }
 
     @Test
+    fun usesCurrentInteractionsApiModelIds() {
+        assertEquals("gemini-3.8-flash", AgentModelRouter.FAST_MODEL)
+        assertEquals("gemini-3.7-flash", AgentModelRouter.BALANCED_MODEL)
+        assertEquals("gemini-4-argon", AgentModelRouter.REASONING_MODEL)
+    }
+
+    @Test
     fun everyAgentHasARealModelInstruction() {
         AgentId.values().forEach { agent ->
             assertEquals(false, AgentModelRouter.systemInstruction(agent).isBlank())
