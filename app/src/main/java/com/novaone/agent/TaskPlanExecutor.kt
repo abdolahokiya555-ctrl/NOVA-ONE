@@ -129,7 +129,10 @@ class TaskPlanExecutor(
     private val coordinator: ExecutionCoordinator,
     private val runtime: TaskActionRuntime
 ) {
-    suspend fun execute(plan: TaskPlan): TaskExecutionResult {
+    suspend fun execute(
+        plan: TaskPlan,
+        onProgress: (step: TaskStep, state: TaskState, detail: String) -> Unit = { _, _, _ -> }
+    ): TaskExecutionResult {
         val validationErrors = TaskPlanValidator.validate(plan)
         require(validationErrors.isEmpty()) { validationErrors.joinToString("; ") }
 
@@ -141,15 +144,18 @@ class TaskPlanExecutor(
             // Collect every required approval before the first side effect. This keeps
             // confirmation dialogs in NOVA's foreground before launching another app.
             for (step in plan.steps.filter { it.requiresConfirmation }) {
+                onProgress(step, TaskState.RUNNING, "بانتظار موافقتك")
                 val confirmed = try {
                     withTimeout(60_000L) { runtime.confirm(step) }
                 } catch (_: TimeoutCancellationException) {
                     results += StepResult(step.id, TaskState.CANCELLED, 0, "Confirmation timed out")
+                    onProgress(step, TaskState.CANCELLED, "انتهت مهلة التأكيد")
                     terminalState = TaskState.CANCELLED
                     break
                 }
                 if (!confirmed) {
                     results += StepResult(step.id, TaskState.CANCELLED, 0, "User did not confirm")
+                    onProgress(step, TaskState.CANCELLED, "تم إلغاء الخطوة")
                     terminalState = TaskState.CANCELLED
                     break
                 }
@@ -165,6 +171,7 @@ class TaskPlanExecutor(
                     break
                 }
 
+                onProgress(step, TaskState.RUNNING, "جاري التنفيذ والتحقق")
                 var attempts = 0
                 var result: StepResult? = null
                 while (attempts <= step.retryLimit) {
@@ -203,6 +210,7 @@ class TaskPlanExecutor(
 
                 val finalResult = result ?: StepResult(step.id, TaskState.FAILED, attempts, "No result")
                 results += finalResult
+                onProgress(step, finalResult.state, finalResult.detail)
                 if (finalResult.state != TaskState.SUCCEEDED) {
                     terminalState = TaskState.FAILED
                     break
