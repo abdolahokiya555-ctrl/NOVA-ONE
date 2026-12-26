@@ -102,7 +102,26 @@ object DeviceTaskPlanFactory {
 
             steps += TaskStep(
                 id = "step_${index + 1}",
-                title = type.name,
+                title = when (type) {
+                    DeviceAction.LAUNCH_APP -> when (value) {
+                        "app:youtube" -> "فتح YouTube"
+                        "app:whatsapp" -> "فتح WhatsApp"
+                        "app:instagram" -> "فتح Instagram"
+                        "app:tiktok" -> "فتح TikTok"
+                        "app:telegram" -> "فتح Telegram"
+                        "app:chrome" -> "فتح Chrome"
+                        else -> "فتح التطبيق أو الإعدادات"
+                    }
+                    DeviceAction.CLICK_LABEL -> "الضغط على «$value»"
+                    DeviceAction.SET_FOCUSED_TEXT -> "كتابة النص في الخانة النشيطة"
+                    DeviceAction.PRESS_IME_ACTION -> "تنفيذ البحث"
+                    DeviceAction.SCROLL_FORWARD -> "التمرير للأسفل"
+                    DeviceAction.SCROLL_BACKWARD -> "التمرير للأعلى"
+                    DeviceAction.SWIPE -> "السحب $value"
+                    DeviceAction.GO_BACK -> "الرجوع للشاشة السابقة"
+                    DeviceAction.INSPECT_WINDOW -> "فحص الشاشة"
+                    DeviceAction.WAIT_FOR_STATE -> "انتظار ظهور النتيجة"
+                },
                 action = type,
                 argument = value,
                 dependsOn = if (index == 0) emptyList() else listOf("step_$index"),
