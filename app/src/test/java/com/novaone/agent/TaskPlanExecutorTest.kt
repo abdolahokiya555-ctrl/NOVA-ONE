@@ -1,5 +1,6 @@
 package com.novaone.agent
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -67,6 +68,26 @@ class TaskPlanExecutorTest {
         )
         assertEquals(TaskState.CANCELLED, result.state)
         assertTrue(runtime.performed.isEmpty())
+    }
+
+
+    @Test fun timesOutHungActionAndDoesNotReportSuccess() = runBlocking {
+        val runtime = object : TaskActionRuntime {
+            override suspend fun confirm(step: TaskStep) = true
+            override suspend fun checkPrecondition(step: TaskStep) = RuntimeCheck(true, "ready")
+            override suspend fun perform(step: TaskStep): RuntimeCheck {
+                delay(5_000)
+                return RuntimeCheck(true, "late")
+            }
+            override suspend fun verify(step: TaskStep) = RuntimeCheck(true, "verified")
+        }
+        val timedStep = step("slow").copy(timeoutMs = 1_000)
+        val result = TaskPlanExecutor(ExecutionCoordinator(), runtime).execute(
+            TaskPlan("timeout", "Timeout a hung action", listOf(timedStep))
+        )
+        assertEquals(TaskState.FAILED, result.state)
+        assertEquals(TaskState.FAILED, result.steps.single().state)
+        assertTrue(result.steps.single().detail.contains("Timeout"))
     }
 
     @Test fun validatorRejectsForwardDependenciesAndDuplicateIds() {
