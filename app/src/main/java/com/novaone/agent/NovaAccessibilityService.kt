@@ -390,7 +390,9 @@ class NovaAccessibilityService : AccessibilityService() {
         val keyboardRoot = getWindows()
             .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
             ?.root ?: return false
-        val actionLabels = listOf("Search", "بحث", "Go", "اذهب", "Enter", "إدخال")
+        // Never press a generic Enter key: in a chat composer that could send a message.
+        // Only search/navigation actions are eligible for this low-friction command.
+        val actionLabels = listOf("Search", "بحث", "Go", "اذهب")
         return actionLabels.any { clickMatchingLabel(keyboardRoot, it) }
     }
 
