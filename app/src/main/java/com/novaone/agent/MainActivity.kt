@@ -704,7 +704,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         AlertDialog.Builder(this)
             .setTitle("تحميل نموذج الذكاء الاصطناعي")
-            .setMessage("حجم النموذج حوالي 584 MB. غادي يتحمل مرة واحدة ويتخزن فالهاتف. من بعد يقدر يخدم بلا إنترنت. راجع شروط استعمال Gemma قبل التحميل، واستعمل Wi-Fi إذا كان حجم البيانات مهم بالنسبة ليك.")
+            .setMessage("حجم النموذج حوالي 584 MB. التشغيل المحلي موصى به لأجهزة بذاكرة RAM لا تقل عن 6 GB؛ التطبيق سيتحقق من الذاكرة قبل التهيئة. غادي يتحمل مرة واحدة ويتخزن فالهاتف. راجع شروط استعمال Gemma قبل التحميل، واستعمل Wi-Fi إذا كان حجم البيانات مهم بالنسبة ليك.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("تحميل") { _, _ -> downloadAndActivateAi() }
             .show()
@@ -734,13 +734,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
-        val minTotalRam = 3L * 1024L * 1024L * 1024L
+        val minTotalRam = 6L * 1024L * 1024L * 1024L
         // Gemma/LiteRT may allocate large native buffers during initialization.
         // Refuse startup when free RAM is low instead of risking Android killing the app.
         val minAvailableRam = 1800L * 1024L * 1024L
         val availableMb = memory.availMem / (1024L * 1024L)
+        val totalMb = memory.totalMem / (1024L * 1024L)
         check(memory.totalMem >= minTotalRam) {
-            "الذاكرة الإجمالية للهاتف أقل من الحد المحافظ لتشغيل Gemma 1B. النموذج باقي مخزّن، ولكن التشغيل توقف لحماية التطبيق."
+            "النموذج Gemma 3 1B مضبوط للأجهزة ذات 6 GB RAM على الأقل. Android أبلغ عن ${totalMb} MB فقط؛ لذلك أوقفت تشغيله حتى لا ينهار التطبيق. استعمال نموذج Gemini عبر الإنترنت يبقى متاحاً عند ربط مفتاحك."
         }
         check(memory.availMem >= minAvailableRam) {
             "الذاكرة المتاحة حالياً هي حوالي $availableMb MB، وGemma محتاج تقريباً 1800 MB فارغة على الأقل عند بدء التشغيل. سد التطبيقات الأخرى، أعد تشغيل الهاتف، ثم جرّب مرة أخرى."
