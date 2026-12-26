@@ -43,6 +43,19 @@ class TaskPlanExecutorTest {
         assertTrue(result.steps.all { it.state == TaskState.SUCCEEDED })
     }
 
+    @Test fun reportsStepProgressInExecutionOrder() = runBlocking {
+        val events = mutableListOf<String>()
+        val plan = TaskPlan("progress", "Run two steps", listOf(step("first"), step("second", listOf("first"))))
+        val result = TaskPlanExecutor(ExecutionCoordinator(), FakeRuntime()).execute(plan) { current, state, _ ->
+            events += current.id + ":" + state.name
+        }
+        assertEquals(TaskState.SUCCEEDED, result.state)
+        assertEquals(
+            listOf("first:RUNNING", "first:SUCCEEDED", "second:RUNNING", "second:SUCCEEDED"),
+            events
+        )
+    }
+
     @Test fun retriesOnlyUntilVerificationSucceeds() = runBlocking {
         val runtime = FakeRuntime(mutableMapOf("inspect" to 1))
         val plan = TaskPlan("retry", "Inspect with retry", listOf(step("inspect", retries = 1)))
