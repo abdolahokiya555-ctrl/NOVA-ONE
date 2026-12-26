@@ -59,21 +59,45 @@ object TaskPlanValidator {
     fun validate(plan: TaskPlan): List<String> {
         val errors = mutableListOf<String>()
         if (!idPattern.matches(plan.id)) errors += "Invalid plan id"
-        if (plan.request.isBlank()) errors += "Request is blank"
+        if (plan.request.isBlank() || plan.request.length > 2_000) errors += "Request must contain 1..2000 characters"
         if (plan.steps.isEmpty() || plan.steps.size > 30) errors += "Plan must contain 1..30 steps"
 
         val seen = mutableSetOf<String>()
+        val idempotencyKeys = mutableSetOf<String>()
         val positions = mutableMapOf<String, Int>()
         plan.steps.forEachIndexed { index, step ->
             if (!idPattern.matches(step.id)) errors += "Invalid step id: ${step.id}"
             if (!seen.add(step.id)) errors += "Duplicate step id: ${step.id}"
             positions[step.id] = index
-            if (step.title.isBlank()) errors += "Blank title: ${step.id}"
-            if (step.successCondition.isBlank()) errors += "Missing success condition: ${step.id}"
+            if (step.title.isBlank() || step.title.length > 160) errors += "Invalid title: ${step.id}"
+            if (step.successCondition.isBlank() || step.successCondition.length > 200) errors += "Invalid success condition: ${step.id}"
+            if (step.argument.length > 1_000) errors += "Argument too long: ${step.id}"
             if (step.timeoutMs !in 1_000L..60_000L) errors += "Timeout out of range: ${step.id}"
             if (step.retryLimit !in 0..2) errors += "Retry limit out of range: ${step.id}"
+            if (step.dependsOn.size > 30) errors += "Too many dependencies: ${step.id}"
             if (step.idempotencyKey.isBlank() || step.idempotencyKey.length > 128) {
                 errors += "Invalid idempotency key: ${step.id}"
+            } else if (!idempotencyKeys.add(step.idempotencyKey)) {
+                errors += "Duplicate idempotency key: ${step.idempotencyKey}"
+            }
+
+            when (step.action) {
+                DeviceAction.LAUNCH_APP -> if (step.argument.isBlank()) errors += "Launch target is missing: ${step.id}"
+                DeviceAction.CLICK_LABEL -> if (step.argument.isBlank() || step.argument.length > 80) errors += "Invalid click label: ${step.id}"
+                DeviceAction.SET_FOCUSED_TEXT -> if (step.argument.isBlank() || step.argument.length > 500) errors += "Invalid text value: ${step.id}"
+                DeviceAction.SWIPE -> if (step.argument !in setOf("up", "down", "left", "right")) errors += "Invalid swipe direction: ${step.id}"
+                DeviceAction.WAIT_FOR_STATE -> if (step.argument.isBlank() || step.argument.length > 120) errors += "Invalid wait condition: ${step.id}"
+                DeviceAction.INSPECT_WINDOW,
+                DeviceAction.SCROLL_FORWARD,
+                DeviceAction.SCROLL_BACKWARD,
+                DeviceAction.GO_BACK -> Unit
+            }
+            if (step.retryLimit > 0 && step.action !in setOf(
+                    DeviceAction.INSPECT_WINDOW,
+                    DeviceAction.WAIT_FOR_STATE,
+                    DeviceAction.LAUNCH_APP
+                )) {
+                errors += "Retries are unsafe for non-idempotent action ${step.action} in ${step.id}"
             }
         }
         plan.steps.forEachIndexed { index, step ->
