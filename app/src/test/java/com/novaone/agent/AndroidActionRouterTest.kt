@@ -24,7 +24,8 @@ class AndroidActionRouterTest {
 
     @Test fun doesNotInferActionsFromNonCommandsOrUnknownApps() {
         assertNull(AndroidActionRouter.route("شنو هو يوتيوب؟"))
-        assertNull(AndroidActionRouter.route("افتح تطبيق غير معروف"))
+        assertEquals("app_search:تطبيق غير معروف", AndroidActionRouter.route("افتح تطبيق غير معروف"))
+        assertEquals("app_search:free fire", AndroidActionRouter.route("افتح Free Fire"))
         assertNull(AndroidActionRouter.route("صيفط رسالة لفلان"))
         assertNull(AndroidActionRouter.route("اتصل بفلان"))
     }
