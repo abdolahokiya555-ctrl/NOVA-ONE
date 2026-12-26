@@ -365,32 +365,35 @@ class NovaAccessibilityService : AccessibilityService() {
         val cleanLabel = label.trim()
         if (cleanLabel.isEmpty() || cleanLabel.length > 80) return false
         val root = rootInActiveWindow ?: return false
-        val match = findLabel(root, cleanLabel) ?: return false
-        var clickable: AccessibilityNodeInfo? = match
-        repeat(6) {
-            val candidate = clickable ?: return false
-            if (candidate.isClickable && candidate.isEnabled && candidate.isVisibleToUser) {
-                return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return clickMatchingLabel(root, cleanLabel)
+    }
+
+    private fun clickMatchingLabel(node: AccessibilityNodeInfo, label: String): Boolean {
+        if (!node.isVisibleToUser) return false
+        val nodeText = node.text?.toString()?.trim().orEmpty()
+        val description = node.contentDescription?.toString()?.trim().orEmpty()
+        val matches = normalizeVisibleText(nodeText) == normalizeVisibleText(label) ||
+            normalizeVisibleText(description) == normalizeVisibleText(label)
+        if (matches) {
+            var candidate: AccessibilityNodeInfo? = node
+            repeat(8) {
+                val current = candidate ?: return@repeat
+                if (current.isClickable && current.isEnabled && current.isVisibleToUser) {
+                    if (current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+                candidate = current.parent
             }
-            clickable = candidate.parent
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            if (clickMatchingLabel(child, label)) return true
         }
         return false
     }
 
-    private fun findLabel(node: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
-        if (!node.isVisibleToUser) return null
-        val nodeText = node.text?.toString()?.trim()
-        val description = node.contentDescription?.toString()?.trim()
-        if (nodeText.equals(label, ignoreCase = true) ||
-            description.equals(label, ignoreCase = true)) return node
-
-        for (index in 0 until node.childCount) {
-            val child = node.getChild(index) ?: continue
-            val match = findLabel(child, label)
-            if (match != null) return match
-        }
-        return null
-    }
+    private fun normalizeVisibleText(value: String): String = value.lowercase()
+        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+        .replace('ى', 'ي').replace(Regex("\\s+"), " ").trim()
 
     private fun typeFocusedField(value: String): Boolean {
         if (value.isBlank() || value.length > 500) return false
