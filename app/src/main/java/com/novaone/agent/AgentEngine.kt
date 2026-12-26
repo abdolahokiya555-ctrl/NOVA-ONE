@@ -17,9 +17,9 @@ data class AgentReply(
 )
 
 /**
- * Offline skill router. It deliberately does not pretend to be a generative AI.
- * Replace the reply provider behind this boundary when a tested on-device LLM
- * is added. No user message is sent to a server.
+ * Local intent router for specialist agents and explicit Android commands.
+ * It never sends prompts or interprets arbitrary model output as a device action.
+ * MainActivity selects an optional configured model provider for ordinary replies.
  */
 object AgentEngine {
     fun allAgents(): List<AgentId> = AgentId.values().toList()
