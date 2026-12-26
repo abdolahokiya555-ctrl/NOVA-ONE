@@ -26,6 +26,22 @@ object AgentEngine {
 
     fun reply(message: String, selected: AgentId = AgentId.AUTO): AgentReply {
         val q = normalize(message)
+        val explicitPhoneCommand = AndroidActionRouter.route(message)
+        if (explicitPhoneCommand != null && (selected == AgentId.AUTO || selected == AgentId.DEVICE)) {
+            val label = explicitPhoneCommand.substringAfter(':')
+            val response = when (label) {
+                "youtube" -> "غادي نحاول نفتح YouTube."
+                "whatsapp" -> "غادي نحاول نفتح WhatsApp."
+                "instagram" -> "غادي نحاول نفتح Instagram."
+                "tiktok" -> "غادي نحاول نفتح TikTok."
+                "telegram" -> "غادي نحاول نفتح Telegram."
+                "chrome" -> "غادي نحاول نفتح Chrome."
+                "camera" -> "غادي نفتح الكاميرا."
+                "dialer" -> "غادي نفتح لوحة الاتصال فقط، بلا إجراء مكالمة."
+                else -> "غادي نفتح صفحة الإعدادات المطلوبة."
+            }
+            return AgentReply(AgentId.DEVICE, response, explicitPhoneCommand)
+        }
         val agent = if (selected == AgentId.AUTO) detectAgent(q) else selected
 
         return when (agent) {
