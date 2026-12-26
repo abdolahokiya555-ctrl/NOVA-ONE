@@ -53,6 +53,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var agentStatus: TextView
     private lateinit var agentStrip: LinearLayout
     private lateinit var aiStatus: TextView
+    private lateinit var engineStatus: TextView
     private lateinit var aiButton: Button
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private val geminiCredentials by lazy { GeminiCredentialStore(applicationContext) }
@@ -150,14 +151,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(14), dp(11), dp(14), dp(11))
             background = rounded(panel, 18)
         }
-        statusCard.addView(TextView(this).apply {
-            text = "●  المحرك المحلي نشيط"
+        engineStatus = TextView(this).apply {
+            text = "●  NOVA-ONE • المحرك الأساسي جاهز"
             textSize = 14f
-            setTextColor(accent)
+            setTextColor(white)
             typeface = Typeface.DEFAULT_BOLD
-        })
+        }
+        statusCard.addView(engineStatus)
         statusCard.addView(TextView(this).apply {
-            text = "النموذج كيتشغل محلياً بعد التحميل • بلا API سحابية"
+            text = "الرد الذكي يحتاج نموذجاً محلياً مفعّلاً أو مفتاح Google AI Studio صالحاً."
             textSize = 11f
             setTextColor(muted)
         })
@@ -425,9 +427,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             huggingFaceButton.visibility =
                 if (huggingFaceCredentials.hasToken()) View.VISIBLE else View.GONE
         }
+        if (::engineStatus.isInitialized) {
+            engineStatus.text = when {
+                localAi.isReady() -> "●  نموذج Gemma المحلي يعمل"
+                localAi.isModelInstalled() -> "●  نموذج Gemma موجود • لم يتم تشغيله"
+                geminiCredentials.hasApiKey() -> "●  مفتاح Google AI Studio محفوظ • لم يتم اختبار الاتصال بعد"
+                else -> "●  الأوامر الأساسية جاهزة • لا يوجد نموذج دردشة مفعّل"
+            }
+            engineStatus.setTextColor(if (localAi.isReady()) accent else white)
+        }
         if (::geminiButton.isInitialized) {
             geminiButton.text = if (geminiCredentials.hasApiKey())
-                "Google AI Studio مرتبط • تغيير المفتاح"
+                "مفتاح Google AI Studio محفوظ • تغيير"
             else "ربط Google AI Studio"
         }
         if (localAi.isReady()) {
