@@ -20,7 +20,7 @@ object AndroidActionRouter {
             RegexOption.IGNORE_CASE
         ),
         Regex(
-            "^\\s*(?:ابحث عن|بحث عن|قلب على|قلب ليا على|search for)\\s+(.+?)\\s+(?:في|على|in|on)\\s+(?:يوتيوب|youtube)\\s*$",
+            "^\\s*(?:ابحث عن|بحث عن|قلب على|قلب ليا على|search for)\\s+(.+?)\\s+(?:في|ف|على|in|on)\\s+(?:يوتيوب|youtube)\\s*$",
             RegexOption.IGNORE_CASE
         )
     )
