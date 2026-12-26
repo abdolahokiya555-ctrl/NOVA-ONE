@@ -47,7 +47,7 @@ object AndroidActionRouter {
         // Split only when a separator is followed by another recognized command.
         // This preserves ordinary words such as "and" or "then" inside typed text.
         val separators = Regex(
-            "\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then|and)\\s*(?=(?:افتح|فتح|شغل|اضغط|انقر|كليك|اكتب|كتب|مرر|اسحب|رجع|ارجع|open|launch|click|tap|press|type|scroll|swipe|go back)(?:\\s|:))|\\s+و(?=(?:ابحث|قلب|اضغط|انقر|اكتب|افتح|شغل))",
+            "\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then|and)\\s*(?=(?:افتح|فتح|شغل|اضغط|انقر|كليك|اكتب|كتب|مرر|اسحب|رجع|ارجع|افعل|قم|دير|open|launch|click|tap|press|type|scroll|swipe|go back|do|execute)(?:\\s|:))|\\s+و(?=(?:ابحث|قلب|اضغط|انقر|اكتب|افتح|شغل))",
             RegexOption.IGNORE_CASE
         )
         if (!separators.containsMatchIn(message)) {
