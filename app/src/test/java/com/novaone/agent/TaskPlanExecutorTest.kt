@@ -162,11 +162,11 @@ class TaskPlanExecutorTest {
         }
         val plan = DeviceTaskPlanFactory.create(
             planId = "approval_preflight",
-            request = "Open app then click then type",
+            request = "Open app then perform two sensitive actions",
             actions = listOf(
                 "app:youtube",
-                "a11y:click:Search",
-                "a11y:type:private query"
+                "a11y:click:Send",
+                "a11y:click:Delete"
             )
         ) ?: throw AssertionError("Expected a valid plan")
 
