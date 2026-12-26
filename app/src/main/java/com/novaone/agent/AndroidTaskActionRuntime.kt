@@ -89,13 +89,16 @@ class AndroidTaskActionRuntime(
         val result = when (step.action) {
             DeviceAction.LAUNCH_APP -> {
                 val target = resolveLaunchTarget(step.argument)
-                    ?: return RuntimeCheck(false, "Launch target could not be resolved")
-                target.expectedPackage?.let { launchPackages[step.id] = it }
-                runCatching {
-                    activity.startActivity(target.intent)
-                    RuntimeCheck(true, "Android accepted the launch request")
-                }.getOrElse {
-                    RuntimeCheck(false, "Android rejected the launch request: ${it.message ?: "unknown error"}")
+                if (target == null) {
+                    RuntimeCheck(false, "Launch target could not be resolved")
+                } else {
+                    target.expectedPackage?.let { launchPackages[step.id] = it }
+                    runCatching {
+                        activity.startActivity(target.intent)
+                        RuntimeCheck(true, "Android accepted the launch request")
+                    }.getOrElse {
+                        RuntimeCheck(false, "Android rejected the launch request: ${it.message ?: "unknown error"}")
+                    }
                 }
             }
             DeviceAction.INSPECT_WINDOW ->
@@ -152,7 +155,9 @@ class AndroidTaskActionRuntime(
                 RuntimeCheck(found, if (found) "Requested screen state is visible" else "Requested screen state did not appear")
             }
             DeviceAction.SET_FOCUSED_TEXT -> {
-                val matches = NovaAccessibilityService.focusedTextEquals(step.argument)
+                val matches = waitUntil(2_500L) {
+                    NovaAccessibilityService.focusedTextEquals(step.argument)
+                }
                 RuntimeCheck(matches, if (matches) "Focused field contains the requested text" else "Focused field does not contain the requested text")
             }
             DeviceAction.LAUNCH_APP -> {
