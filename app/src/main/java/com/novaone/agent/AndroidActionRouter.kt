@@ -1,9 +1,8 @@
 package com.novaone.agent
 
 /**
- * Converts explicit natural-language requests into a small allow-list of
- * Android actions. This class is pure Kotlin so routing can be unit-tested.
- * It never sends messages, makes calls, changes account settings, or purchases.
+ * Maps explicit user commands to allow-listed app, settings, and accessibility actions.
+ * It never interprets arbitrary model output as a device command.
  */
 object AndroidActionRouter {
     private val appCommands = mapOf(
@@ -17,6 +16,32 @@ object AndroidActionRouter {
 
     fun route(message: String): String? {
         val q = normalize(message)
+
+        // Cross-app actions are accepted only as explicit, direct user commands.
+        val tapPrefixes = listOf("اضغط على ", "انقر على ", "كليك على ")
+        tapPrefixes.firstOrNull(q::startsWith)?.let { prefix ->
+            val target = q.removePrefix(prefix).trim().trim('"', '\'', '؟', '.', '!')
+            if (target.isNotBlank() && target.length <= 80) return "a11y:click:$target"
+        }
+
+        val typePrefixes = listOf("اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:")
+        typePrefixes.firstOrNull(q::startsWith)?.let { prefix ->
+            val value = q.removePrefix(prefix).trim()
+            if (value.isNotBlank() && value.length <= 500) return "a11y:type:$value"
+        }
+
+        when {
+            has(q, "سكرول لتحت", "مرر لتحت", "مرر للأسفل", "scroll down", "هبط الصفحة") ->
+                return "a11y:scroll:forward"
+            has(q, "سكرول لفوق", "مرر لفوق", "مرر للأعلى", "scroll up", "طلع الصفحة") ->
+                return "a11y:scroll:backward"
+            has(q, "سحب لفوق", "اسحب لفوق", "swipe up") -> return "a11y:swipe:up"
+            has(q, "سحب لتحت", "اسحب لتحت", "swipe down") -> return "a11y:swipe:down"
+            has(q, "سحب لليمين", "اسحب لليمين", "swipe right") -> return "a11y:swipe:right"
+            has(q, "سحب لليسار", "اسحب لليسار", "swipe left") -> return "a11y:swipe:left"
+            has(q, "رجع للخلف", "ارجع للخلف", "رجوع للخلف", "go back") -> return "a11y:back"
+        }
+
         val openVerb = listOf("افتح", "فتح", "شغل", "launch", "open", "بغي نمشي", "دخل ل")
         if (openVerb.none(q::contains)) return null
 
