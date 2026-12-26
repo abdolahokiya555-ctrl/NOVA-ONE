@@ -32,7 +32,15 @@ object AndroidActionRouter {
             has(q, "الصوت", "sound", "الصوتيات") -> "settings:sound"
             has(q, "الشاشة", "display", "سطوع") -> "settings:display"
             has(q, "الهاتف", "dialer", "الاتصال") -> "app:dialer"
-            else -> null
+            else -> {
+                val target = openVerb.firstOrNull(q::contains)
+                    ?.let { q.substringAfter(it).trim() }
+                    ?.removePrefix("تطبيق ")
+                    ?.removePrefix("برنامج ")
+                    ?.trim()
+                if (!target.isNullOrBlank() && target.length <= 40 &&
+                    target.any { it.isLetterOrDigit() }) "app_search:$target" else null
+            }
         }
     }
 
