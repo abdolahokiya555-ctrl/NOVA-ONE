@@ -2,7 +2,7 @@ name: NOVA-ONE Standalone APK
 
 on:
   push:
-    branches: [ "nova-one-standalone" ]
+    branches: [ "nova-one-standalone", "nova-sequential-device-workflows" ]
   workflow_dispatch:
 
 permissions:
