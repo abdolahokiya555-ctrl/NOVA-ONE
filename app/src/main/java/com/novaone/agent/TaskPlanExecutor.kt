@@ -139,10 +139,19 @@ class TaskPlanExecutor(
                     break
                 }
 
-                if (step.requiresConfirmation && !runtime.confirm(step)) {
-                    results += StepResult(step.id, TaskState.CANCELLED, 0, "User did not confirm")
-                    terminalState = TaskState.CANCELLED
-                    break
+                if (step.requiresConfirmation) {
+                    val confirmed = try {
+                        withTimeout(60_000L) { runtime.confirm(step) }
+                    } catch (_: TimeoutCancellationException) {
+                        results += StepResult(step.id, TaskState.CANCELLED, 0, "Confirmation timed out")
+                        terminalState = TaskState.CANCELLED
+                        break
+                    }
+                    if (!confirmed) {
+                        results += StepResult(step.id, TaskState.CANCELLED, 0, "User did not confirm")
+                        terminalState = TaskState.CANCELLED
+                        break
+                    }
                 }
 
                 var attempts = 0
