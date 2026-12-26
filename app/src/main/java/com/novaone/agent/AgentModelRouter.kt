@@ -12,7 +12,8 @@ object AgentModelRouter {
     fun modelFor(agent: AgentId, message: String): String {
         val text = message.lowercase()
         val complexRequest = message.length >= 160 || listOf(
-            "راجع المشروع", "حلل المشروع", "صلح الأخطاء", "تصميم نظام",
+            "راجع المشروع", "حلل المشروع", "حلل الأخطاء", "صلح الأخطاء",
+            "تصميم نظام", "صمم نظام", "نظام تنفيذ كامل", "متعدد الملفات",
             "architecture", "refactor", "debug", "review", "implement",
             "multiple files", "عدة ملفات", "خطة تنفيذ كاملة"
         ).any(text::contains)
