@@ -17,19 +17,20 @@ data class ChatEntry(
 )
 
 /**
- * Small, private on-device conversation history.
- * Keeps only the latest 40 entries and never uploads them.
+ * Local conversation and stateless Gemini step storage.
+ * Chat transcript is bounded to 40 entries. Gemini steps are bounded by the client
+ * to a fixed number of complete turns, preserving model output steps for store=false.
  */
 object ConversationMemory {
     private val HISTORY = stringPreferencesKey("chat_history")
+    private val GEMINI_STEPS = stringPreferencesKey("gemini_steps_by_agent")
     private const val MAX_ENTRIES = 40
 
     suspend fun append(context: Context, speaker: String, message: String) {
         context.novaMemoryStore.edit { prefs ->
             val history = decode(prefs[HISTORY].orEmpty()).toMutableList()
             history.add(ChatEntry(speaker, message, System.currentTimeMillis()))
-            val bounded = history.takeLast(MAX_ENTRIES)
-            prefs[HISTORY] = encode(bounded)
+            prefs[HISTORY] = encode(history.takeLast(MAX_ENTRIES))
         }
     }
 
@@ -38,8 +39,36 @@ object ConversationMemory {
         return decode(prefs[HISTORY].orEmpty())
     }
 
+    suspend fun loadGeminiSteps(context: Context, agent: AgentId): List<JSONObject> {
+        val prefs = context.novaMemoryStore.data.first()
+        val root = runCatching { JSONObject(prefs[GEMINI_STEPS].orEmpty()) }
+            .getOrElse { JSONObject() }
+        val saved = root.optJSONArray(agent.name) ?: JSONArray()
+        return (0 until saved.length()).mapNotNull { index ->
+            saved.optJSONObject(index)?.let { JSONObject(it.toString()) }
+        }
+    }
+
+    suspend fun saveGeminiSteps(
+        context: Context,
+        agent: AgentId,
+        steps: List<JSONObject>
+    ) {
+        context.novaMemoryStore.edit { prefs ->
+            val root = runCatching { JSONObject(prefs[GEMINI_STEPS].orEmpty()) }
+                .getOrElse { JSONObject() }
+            val saved = JSONArray()
+            steps.forEach { step -> saved.put(JSONObject(step.toString())) }
+            root.put(agent.name, saved)
+            prefs[GEMINI_STEPS] = root.toString()
+        }
+    }
+
     suspend fun clear(context: Context) {
-        context.novaMemoryStore.edit { it.remove(HISTORY) }
+        context.novaMemoryStore.edit {
+            it.remove(HISTORY)
+            it.remove(GEMINI_STEPS)
+        }
     }
 
     private fun encode(entries: List<ChatEntry>): String {
