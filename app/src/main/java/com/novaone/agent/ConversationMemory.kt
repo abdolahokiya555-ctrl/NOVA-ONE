@@ -45,7 +45,15 @@ object ConversationMemory {
             .getOrElse { JSONObject() }
         val saved = root.optJSONArray(agent.name) ?: JSONArray()
         return (0 until saved.length()).mapNotNull { index ->
-            saved.optJSONObject(index)?.let { JSONObject(it.toString()) }
+            val step = saved.optJSONObject(index)?.let { JSONObject(it.toString()) } ?: return@mapNotNull null
+            // Migrate older NOVA builds that stored user_input.content as a bare string.
+            if (step.optString("type") == "user_input" && step.opt("content") is String) {
+                val text = step.optString("content")
+                step.put("content", JSONArray().put(
+                    JSONObject().put("type", "text").put("text", text)
+                ))
+            }
+            step
         }
     }
 
