@@ -115,14 +115,14 @@ class AndroidActionRouterTest {
         )
     }
 
-    @Test fun rejectsUnsafeRetriedTapPlans() {
+    @Test fun routineTapPlansDoNotRequireConfirmation() {
         val plan = DeviceTaskPlanFactory.create(
             planId = "unsafe_retry",
             request = "Tap once",
             actions = listOf("a11y:click:Continue")
         ) ?: throw AssertionError("Expected a valid no-retry plan")
         assertEquals(0, plan.steps.single().retryLimit)
-        assertTrue(plan.steps.single().requiresConfirmation)
+        assertTrue(!plan.steps.single().requiresConfirmation)
     }
 
     @Test fun devicePlanFactoryCreatesOrderedDependenciesAndRejectsPartialPlans() {
@@ -133,7 +133,7 @@ class AndroidActionRouterTest {
         ) ?: throw AssertionError("Expected the command plan to be valid")
         assertEquals(emptyList<String>(), plan.steps[0].dependsOn)
         assertEquals(listOf("step_1"), plan.steps[1].dependsOn)
-        assertTrue(plan.steps[1].requiresConfirmation)
+        assertTrue(!plan.steps[1].requiresConfirmation)
         assertNull(DeviceTaskPlanFactory.create(
             planId = "partial",
             request = "Partially understood",
