@@ -106,19 +106,39 @@ class NovaAvatarView @JvmOverloads constructor(
             val talk = if (speaking) (0.5f + 0.5f * sin(t * 13.0).toFloat()) else 0f
             GLES20.glUseProgram(program)
 
-            // Shadow and floating torso.
-            draw(0f, -1.55f, -0.12f, 1.05f, 0.12f, 0.45f, 0f, 0f, 0f, floatArrayOf(0.03f,0.07f,0.12f,0.55f))
-            draw(0f, -0.55f + bob, 0f, 0.66f * breath, 0.84f, 0.38f, 0f, 0f, 0f, floatArrayOf(0.10f,0.72f,0.67f,1f))
-            draw(0f, -0.05f + bob, 0.02f, 0.42f, 0.28f, 0.35f, 0f, 0f, 0f, floatArrayOf(0.12f,0.82f,0.75f,1f))
+            // Soft floor shadow.
+            draw(0f, -1.72f, -0.18f, 1.05f, 0.10f, 0.42f, 0f, 0f, 0f, floatArrayOf(0.03f,0.07f,0.12f,0.48f))
+
+            // Long chestnut hair behind the shoulders.
+            val hair = floatArrayOf(0.16f, 0.075f, 0.055f, 1f)
+            val hairHighlight = floatArrayOf(0.30f, 0.13f, 0.085f, 1f)
+            draw(0f, 0.83f + bob, -0.27f, 0.62f, 0.86f, 0.24f, 0f, 0f, 0f, hair)
+            draw(-0.49f, 0.47f + bob, -0.04f, 0.17f, 0.66f, 0.19f, 0f, 0f, -4f, hair)
+            draw(0.49f, 0.47f + bob, -0.04f, 0.17f, 0.66f, 0.19f, 0f, 0f, 4f, hair)
+            draw(0.30f, 0.90f + bob, -0.42f, 0.20f, 0.50f, 0.18f, 0f, 0f, 13f, hairHighlight)
+
+            // Fully clothed modern jacket, blouse and high-waisted skirt.
+            draw(0f, -0.55f + bob, 0f, 0.66f * breath, 0.84f, 0.38f, 0f, 0f, 0f, floatArrayOf(0.22f,0.29f,0.56f,1f))
+            draw(-0.43f, -0.43f + bob, 0.08f, 0.22f, 0.55f, 0.29f, 0f, 0f, -5f, floatArrayOf(0.27f,0.34f,0.66f,1f))
+            draw(0.43f, -0.43f + bob, 0.08f, 0.22f, 0.55f, 0.29f, 0f, 0f, 5f, floatArrayOf(0.27f,0.34f,0.66f,1f))
+            draw(0f, -0.43f + bob, 0.34f, 0.34f, 0.57f, 0.075f, 0f, 0f, 0f, floatArrayOf(0.93f,0.91f,0.88f,1f))
+            draw(0f, -0.09f + bob, 0.40f, 0.19f, 0.13f, 0.06f, 0f, 0f, 0f, floatArrayOf(0.10f,0.72f,0.67f,1f))
+            draw(0f, -0.91f + bob, 0.02f, 0.58f, 0.32f, 0.35f, 0f, 0f, 0f, floatArrayOf(0.12f,0.17f,0.30f,1f))
+            draw(0f, -0.76f + bob, 0.06f, 0.59f, 0.10f, 0.36f, 0f, 0f, 0f, floatArrayOf(0.10f,0.72f,0.67f,1f))
 
             // Neck and head, with subtle attention tracking.
             draw(0f, 0.32f + bob, 0f, 0.19f, 0.30f, 0.19f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
             draw(0f, 0.92f + bob, 0.02f, 0.58f, 0.65f, 0.48f, 0f, look, 0f, floatArrayOf(0.79f,0.53f,0.39f,1f))
-            draw(0f, 1.30f + bob, -0.005f, 0.58f, 0.27f, 0.49f, 0f, look, 0f, floatArrayOf(0.10f,0.13f,0.19f,1f))
-            draw(-0.57f, 0.91f + bob, 0.01f, 0.12f, 0.20f, 0.12f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
-            draw(0.57f, 0.91f + bob, 0.01f, 0.12f, 0.20f, 0.12f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
 
-            // Eyes, pupils, brows and a talking mouth.
+            // Side locks frame the face; the cap and fringe are drawn in front.
+            draw(-0.53f, 0.82f + bob, 0.19f, 0.14f, 0.49f, 0.17f, 0f, 0f, -5f, hair)
+            draw(0.53f, 0.82f + bob, 0.19f, 0.14f, 0.49f, 0.17f, 0f, 0f, 5f, hair)
+            draw(0f, 1.30f + bob, -0.005f, 0.59f, 0.28f, 0.50f, 0f, look, 0f, hair)
+            draw(-0.25f, 1.19f + bob, 0.425f, 0.25f, 0.16f, 0.08f, 0f, look, -13f, hair)
+            draw(0.04f, 1.26f + bob, 0.43f, 0.22f, 0.13f, 0.07f, 0f, look, 8f, hairHighlight)
+            draw(0.31f, 1.18f + bob, 0.42f, 0.19f, 0.16f, 0.08f, 0f, look, 18f, hair)
+
+            // Eyes, lashes, pupils, brows and an animated speaking mouth.
             val eyeY = 0.99f + bob
             val blink = if (t % 4.7 > 4.55) 0.18f else 1f
             draw(-0.205f, eyeY, 0.438f, 0.095f, 0.12f * blink, 0.045f, 0f, 0f, 0f, floatArrayOf(0.96f,0.98f,1f,1f))
@@ -127,15 +147,20 @@ class NovaAvatarView @JvmOverloads constructor(
             draw(0.22f + look * 0.001f, eyeY, 0.479f, 0.038f, 0.055f * blink, 0.022f, 0f, 0f, 0f, floatArrayOf(0.08f,0.16f,0.23f,1f))
             draw(-0.20f, 1.17f + bob, 0.44f, 0.12f, 0.035f, 0.035f, 0f, 0f, -5f, floatArrayOf(0.24f,0.16f,0.14f,1f))
             draw(0.20f, 1.17f + bob, 0.44f, 0.12f, 0.035f, 0.035f, 0f, 0f, 5f, floatArrayOf(0.24f,0.16f,0.14f,1f))
-            draw(0f, 0.73f + bob, 0.475f, 0.075f, 0.035f + talk * 0.065f, 0.025f, 0f, 0f, 0f, floatArrayOf(0.20f,0.07f,0.09f,1f))
+            draw(0f, 0.86f + bob, 0.49f, 0.045f, 0.055f, 0.035f, 0f, 0f, 0f, floatArrayOf(0.66f,0.39f,0.30f,1f))
+            draw(0f, 0.73f + bob, 0.475f, 0.075f, 0.035f + talk * 0.065f, 0.025f, 0f, 0f, 0f, floatArrayOf(0.58f,0.16f,0.24f,1f))
 
-            // Arms move gently while idle and gesture while speaking.
+            // Small earrings and a simple hair clip.
+            draw(-0.61f, 0.83f + bob, 0.17f, 0.045f, 0.07f, 0.045f, 0f, 0f, 0f, floatArrayOf(0.88f,0.68f,0.32f,1f))
+            draw(0.61f, 0.83f + bob, 0.17f, 0.045f, 0.07f, 0.045f, 0f, 0f, 0f, floatArrayOf(0.88f,0.68f,0.32f,1f))
+            draw(0.42f, 1.39f + bob, 0.22f, 0.07f, 0.035f, 0.035f, 0f, 0f, -18f, floatArrayOf(0.10f,0.72f,0.67f,1f))
+
+            // Sleeves, forearms and gentle conversational gestures.
             val swing = sin(t * if (speaking) 5.5 else 1.2).toFloat()
-            draw(-0.72f, -0.42f + bob, 0f, 0.20f, 0.55f, 0.20f, 0f, 0f, -12f + swing * if (speaking) 20f else 5f, floatArrayOf(0.72f,0.43f,0.31f,1f))
-            draw(0.72f, -0.42f + bob, 0f, 0.20f, 0.55f, 0.20f, 0f, 0f, 12f - swing * if (speaking) 20f else 5f, floatArrayOf(0.72f,0.43f,0.31f,1f))
-            draw(-0.83f, -0.94f + bob, 0.02f, 0.17f, 0.22f, 0.17f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
-            draw(0.83f, -0.94f + bob, 0.02f, 0.17f, 0.22f, 0.17f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
-
+            draw(-0.72f, -0.40f + bob, 0f, 0.21f, 0.47f, 0.22f, 0f, 0f, -12f + swing * if (speaking) 20f else 5f, floatArrayOf(0.25f,0.32f,0.64f,1f))
+            draw(0.72f, -0.40f + bob, 0f, 0.21f, 0.47f, 0.22f, 0f, 0f, 12f - swing * if (speaking) 20f else 5f, floatArrayOf(0.25f,0.32f,0.64f,1f))
+            draw(-0.83f, -0.94f + bob, 0.02f, 0.15f, 0.24f, 0.15f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
+            draw(0.83f, -0.94f + bob, 0.02f, 0.15f, 0.24f, 0.15f, 0f, 0f, 0f, floatArrayOf(0.72f,0.43f,0.31f,1f))
             // Legs and shoes.
             draw(-0.30f, -1.43f + bob, 0f, 0.25f, 0.54f, 0.27f, 0f, 0f, swing * 2f, floatArrayOf(0.12f,0.19f,0.31f,1f))
             draw(0.30f, -1.43f + bob, 0f, 0.25f, 0.54f, 0.27f, 0f, 0f, -swing * 2f, floatArrayOf(0.12f,0.19f,0.31f,1f))
