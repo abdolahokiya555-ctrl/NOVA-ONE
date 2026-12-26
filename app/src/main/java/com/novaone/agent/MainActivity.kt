@@ -880,10 +880,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         try {
-            if (!NovaAccessibilityService.isConnected()) {
+            val needsAccessibility = plan.steps.any { it.action != DeviceAction.LAUNCH_APP }
+            if (needsAccessibility && !NovaAccessibilityService.isConnected()) {
                 AlertDialog.Builder(this)
                     .setTitle("خدمة التحكم غير مفعّلة")
-                    .setMessage("خاصك تفعّل NOVA-ONE من إعدادات إمكانية الوصول حتى يقدر التطبيق ينفذ الأوامر ويتحقق من النتيجة.")
+                    .setMessage("فتح التطبيقات والإعدادات يعمل مباشرة. أما الضغط والكتابة والتمرير وقراءة الشاشة فتحتاج تفعيل NOVA-ONE من إعدادات إمكانية الوصول.")
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("فتح الإعدادات") { _, _ ->
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
