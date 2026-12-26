@@ -63,7 +63,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var huggingFaceButton: Button
     private lateinit var driveButton: Button
     private val driveStorage by lazy { DriveStorageClient() }
+    private val drivePreferences by lazy {
+        getSharedPreferences("nova_drive_connection", MODE_PRIVATE)
+    }
     private val driveAuthorizationRequestCode = 4203
+    private var avatarView: NovaAvatarView? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val speechRequest = 4102
@@ -193,7 +197,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showGeminiSetupDialog() }
         }
         driveButton = Button(this).apply {
-            text = "ربط Google Drive للتخزين"
+            text = if (drivePreferences.getString("folder_id", null).isNullOrBlank())
+                "ربط Google Drive للتخزين" else "إعادة الاتصال بـ Google Drive"
             textSize = 12f
             setTextColor(navy)
             typeface = Typeface.DEFAULT_BOLD
@@ -334,6 +339,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
 
         root.addView(top)
+
+        val avatarCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(5))
+            background = rounded(0xFF15243A.toInt(), 18)
+        }
+        avatarCard.addView(TextView(this).apply {
+            text = "NOVA • رفيقك الافتراضي"
+            textSize = 12f
+            setTextColor(accent)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        })
+        avatarView = NovaAvatarView(this)
+        avatarCard.addView(avatarView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(178)
+        ))
+        avatarCard.addView(TextView(this).apply {
+            text = "كيستمع، كيتفاعل وكيعبّر بالحركة أثناء الكلام"
+            textSize = 10f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+        })
+        root.addView(avatarCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(9) })
+
         root.addView(statusCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(13) })
         root.addView(agentsTitle)
         root.addView(agentScroller)
@@ -503,7 +535,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activityScope.launch {
             try {
                 agentStatus.text = "Google Drive • جاري تجهيز مجلد NOVA-ONE..."
-                val folderId = driveStorage.ensureAppFolder(accessToken)
+                val savedFolderId = drivePreferences.getString("folder_id", null)
+                val folderId = savedFolderId ?: driveStorage.ensureAppFolder(accessToken).also {
+                    check(drivePreferences.edit().putString("folder_id", it).commit()) {
+                        "تعذر حفظ إعداد اتصال Google Drive على الهاتف."
+                    }
+                }
                 driveButton.text = "إدارة ملفات Google Drive"
                 addMessage("NOVA", "تم ربط Google Drive وتجهيز مجلد NOVA-ONE. التخزين السحابي جاهز، أما تشغيل النماذج والحوسبة فليس من وظائف Drive.")
                 showDriveManager(accessToken, folderId)
@@ -994,7 +1031,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(text: String) {
-        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
+        if (!ttsReady) return
+        avatarView?.setSpeaking(true)
+        avatarView?.setAttention(true)
+        val duration = (text.length * 58L).coerceIn(1800L, 14000L)
+        avatarView?.postDelayed({
+            avatarView?.setSpeaking(false)
+            avatarView?.setAttention(false)
+        }, duration)
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_reply")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        avatarView?.onResume()
+    }
+
+    override fun onPause() {
+        avatarView?.onPause()
+        super.onPause()
     }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
