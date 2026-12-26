@@ -392,7 +392,7 @@ class NovaAccessibilityService : AccessibilityService() {
             ?.root ?: return false
         // Never press a generic Enter key: in a chat composer that could send a message.
         // Only search/navigation actions are eligible for this low-friction command.
-        val actionLabels = listOf("Search", "بحث", "Go", "اذهب")
+        val actionLabels = listOf("Search", "بحث", "بحث Google")
         return actionLabels.any { clickMatchingLabel(keyboardRoot, it) }
     }
 
