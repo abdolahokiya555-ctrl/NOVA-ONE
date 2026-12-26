@@ -8,7 +8,7 @@ enum class TaskState { PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, CANCELLED }
 
 enum class DeviceAction {
     LAUNCH_APP, INSPECT_WINDOW, CLICK_LABEL, SET_FOCUSED_TEXT,
-    SCROLL_FORWARD, SCROLL_BACKWARD, SWIPE, GO_BACK, WAIT_FOR_STATE
+    SCROLL_FORWARD, SCROLL_BACKWARD, SWIPE, GO_BACK, WAIT_FOR_STATE, PRESS_IME_ACTION
 }
 
 data class TaskStep(
@@ -87,10 +87,12 @@ object TaskPlanValidator {
                 DeviceAction.SET_FOCUSED_TEXT -> if (step.argument.isBlank() || step.argument.length > 500) errors += "Invalid text value: ${step.id}"
                 DeviceAction.SWIPE -> if (step.argument !in setOf("up", "down", "left", "right")) errors += "Invalid swipe direction: ${step.id}"
                 DeviceAction.WAIT_FOR_STATE -> if (step.argument.isBlank() || step.argument.length > 120) errors += "Invalid wait condition: ${step.id}"
+                DeviceAction.PRESS_IME_ACTION -> Unit
                 DeviceAction.INSPECT_WINDOW,
                 DeviceAction.SCROLL_FORWARD,
                 DeviceAction.SCROLL_BACKWARD,
-                DeviceAction.GO_BACK -> Unit
+                DeviceAction.GO_BACK,
+                DeviceAction.PRESS_IME_ACTION -> Unit
             }
             if (step.retryLimit > 0 && step.action !in setOf(
                     DeviceAction.INSPECT_WINDOW,
