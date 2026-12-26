@@ -108,6 +108,24 @@ class AndroidActionRouterTest {
         )
     }
 
+    @Test fun understandsYouTubeSearchWhenTheAppIsNamedAtTheEnd() {
+        assertEquals(
+            listOf("app:youtube", "a11y:click:Search|بحث", "a11y:type:weather Morocco", "a11y:ime_enter"),
+            AndroidActionRouter.routeSequence("قلب ليا على weather Morocco ف يوتيوب")
+        )
+        assertEquals(
+            listOf("app:youtube", "a11y:click:Search|بحث", "a11y:type:beginner Kotlin", "a11y:ime_enter"),
+            AndroidActionRouter.routeSequence("search for beginner Kotlin on YouTube")
+        )
+    }
+
+    @Test fun doesNotSplitWordsInsideTypedTextAsCommandSeparators() {
+        assertEquals(
+            listOf("a11y:type:cats and dogs then birds"),
+            AndroidActionRouter.routeSequence("type: cats and dogs then birds")
+        )
+    }
+
     @Test fun routesEnglishChainedUiActions() {
         assertEquals(
             listOf("app:youtube", "a11y:click:Search", "a11y:type:Hello NOVA"),
