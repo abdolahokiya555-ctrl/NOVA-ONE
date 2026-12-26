@@ -44,7 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,6 +54,7 @@ import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.DefaultActionExecutor
 import com.novaone.agent.executor.DeviceWorkflowPlan
 import com.novaone.agent.executor.DeviceWorkflowPlanner
+import com.novaone.agent.executor.DeviceWorkflowRunner
 import com.novaone.agent.executor.NovaCommand
 import com.novaone.agent.executor.NovaAction
 
@@ -1132,34 +1133,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("تأكيد وتنفيذ") { _, _ ->
                 activityScope.launch {
+                    NovaAccessibilityService.setAvatarState("thinking")
                     addMessage("NOVA • تنفيذ المهام", "بدأ تنفيذ: ${plan.title}")
-                    val executor = DefaultActionExecutor(
-                        this@MainActivity,
-                        AccessibilityController(this@MainActivity)
-                    )
-                    for ((index, command) in plan.steps.withIndex()) {
-                        val result = executor.execute(command)
-                        val statusText = when (result.status) {
-                            ActionStatus.VERIFIED_SUCCESS -> "نجحت وتأكدت"
-                            ActionStatus.UNVERIFIED -> "تم قبولها لكن النتيجة غير مؤكدة"
-                            ActionStatus.FAILED -> "فشلت"
-                            ActionStatus.PERMISSION_REQUIRED -> "تحتاج صلاحية"
-                            ActionStatus.CONFIRMATION_REQUIRED -> "تحتاج تأكيداً إضافياً"
-                        }
-                        addMessage(
-                            "NOVA • الخطوة ${index + 1}",
-                            "$statusText • ${result.code}\n${result.message}"
+                    try {
+                        val executor = DefaultActionExecutor(
+                            this@MainActivity,
+                            AccessibilityController(this@MainActivity)
                         )
-                        if (result.status != ActionStatus.VERIFIED_SUCCESS) {
+                        val outcome = DeviceWorkflowRunner(executor).execute(plan) { index, _, result ->
+                            val statusText = when (result.status) {
+                                ActionStatus.VERIFIED_SUCCESS -> "نجحت وتأكدت"
+                                ActionStatus.UNVERIFIED -> "تم قبولها لكن النتيجة غير مؤكدة"
+                                ActionStatus.FAILED -> "فشلت"
+                                ActionStatus.PERMISSION_REQUIRED -> "تحتاج صلاحية"
+                                ActionStatus.CONFIRMATION_REQUIRED -> "تحتاج تأكيداً إضافياً"
+                            }
+                            addMessage(
+                                "NOVA • الخطوة ${index + 1}",
+                                "$statusText • ${result.code}\n${result.message}"
+                            )
+                        }
+                        if (outcome.completed) {
+                            addMessage("NOVA • النتيجة", "اكتمل البحث. جميع الخطوات الأربع أعطت نتيجة تحقق.")
+                        } else {
                             addMessage(
                                 "NOVA • توقّف التنفيذ",
-                                "توقفت المهمة عند الخطوة ${index + 1}. لم أنفذ الخطوات المتبقية."
+                                "توقفت المهمة عند الخطوة ${(outcome.stoppedAtIndex ?: 0) + 1}. لم أنفذ الخطوات المتبقية."
                             )
-                            return@launch
                         }
-                        if (index < plan.steps.lastIndex) delay(650L)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        addMessage("NOVA • خطأ في التنفيذ", error.message ?: error.javaClass.simpleName)
+                    } finally {
+                        NovaAccessibilityService.setAvatarState("idle")
+                        resumeWakeService()
                     }
-                    addMessage("NOVA • النتيجة", "اكتمل البحث. جميع الخطوات الأربع أعطت نتيجة تحقق.")
                 }
             }
             .show()
