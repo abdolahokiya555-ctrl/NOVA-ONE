@@ -22,6 +22,15 @@ class AndroidActionRouterTest {
         assertEquals("settings:main", AndroidActionRouter.route("افتح الإعدادات"))
     }
 
+    @Test fun routesExplicitCrossAppAccessibilityCommands() {
+        assertEquals("a11y:click:تسجيل الدخول", AndroidActionRouter.route("اضغط على تسجيل الدخول"))
+        assertEquals("a11y:type:مرحبا بك", AndroidActionRouter.route("اكتب في الحقل: مرحبا بك"))
+        assertEquals("a11y:scroll:forward", AndroidActionRouter.route("مرر لتحت"))
+        assertEquals("a11y:scroll:backward", AndroidActionRouter.route("مرر لفوق"))
+        assertEquals("a11y:swipe:left", AndroidActionRouter.route("اسحب لليسار"))
+        assertEquals("a11y:back", AndroidActionRouter.route("رجع للخلف"))
+    }
+
     @Test fun doesNotInferActionsFromNonCommandsOrUnknownApps() {
         assertNull(AndroidActionRouter.route("شنو هو يوتيوب؟"))
         assertEquals("app_search:غير معروف", AndroidActionRouter.route("افتح تطبيق غير معروف"))
