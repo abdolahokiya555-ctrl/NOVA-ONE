@@ -2,6 +2,8 @@ name: Android APK
 
 on:
   push:
+    branches: [ "main", "nova-next-reliability" ]
+  pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
