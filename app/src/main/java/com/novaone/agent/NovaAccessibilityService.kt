@@ -234,33 +234,17 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     private fun executeUserCommand(command: String) {
-        val action = AndroidActionRouter.route(command)
-        if (action == null) {
-            Toast.makeText(this, "ما تعرفتش على الأمر. استعمل صيغة مباشرة مثل: اضغط على تسجيل الدخول.", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        when {
-            action.startsWith("a11y:click:") -> {
-                val target = action.substringAfter("a11y:click:")
-                showActionResult(clickLabel(target), "تم إرسال أمر الضغط.")
-            }
-            action.startsWith("a11y:type:") -> {
-                val value = action.substringAfter("a11y:type:")
-                showActionResult(typeFocusedField(value), "تم إرسال النص إلى الحقل النشيط.")
-            }
-            action == "a11y:scroll:forward" ->
-                showActionResult(scrollScrollable("forward"), "تم تمرير الشاشة لتحت.")
-            action == "a11y:scroll:backward" ->
-                showActionResult(scrollScrollable("backward"), "تم تمرير الشاشة لفوق.")
-            action.startsWith("a11y:swipe:") ->
-                showActionResult(dispatchSwipe(action.substringAfterLast(':')), "تم إرسال حركة السحب.")
-            action == "a11y:back" ->
-                showActionResult(performGlobalAction(GLOBAL_ACTION_BACK), "تم إرسال أمر الرجوع.")
-            action.startsWith("settings:") -> openSettings(action)
-            action.startsWith("app_search:") -> openInstalledApp(action.substringAfter("app_search:"))
-            action.startsWith("app:") -> openKnownApp(action)
-            else -> Toast.makeText(this, "هاد الأمر خارج لائحة الأوامر المتاحة.", Toast.LENGTH_LONG).show()
+        val cleanCommand = command.trim()
+        if (cleanCommand.isEmpty() || cleanCommand.length > 500) return
+        // Centralize all command execution in MainActivity so every device action
+        // goes through TaskPlanExecutor, confirmation, and post-action verification.
+        runCatching {
+            val intent = Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_PENDING_COMMAND, cleanCommand)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            startActivity(intent)
+        }.onFailure {
+            Toast.makeText(this, "تعذر فتح NOVA لتنفيذ الأمر والتحقق منه.", Toast.LENGTH_LONG).show()
         }
     }
 
