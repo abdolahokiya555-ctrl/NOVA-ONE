@@ -19,14 +19,14 @@ object AndroidActionRouter {
 
         // Cross-app actions are accepted only as explicit, direct user commands.
         val tapPrefixes = listOf("اضغط على ", "انقر على ", "كليك على ")
-        tapPrefixes.firstOrNull(q::startsWith)?.let { prefix ->
-            val target = q.removePrefix(prefix).trim().trim('"', '\'', '؟', '.', '!')
+        tapPrefixes.firstOrNull { q.startsWith(normalize(it)) }?.let { prefix ->
+            val target = q.removePrefix(normalize(prefix)).trim().trim('"', '\'', '؟', '.', '!')
             if (target.isNotBlank() && target.length <= 80) return "a11y:click:$target"
         }
 
         val typePrefixes = listOf("اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:")
-        typePrefixes.firstOrNull(q::startsWith)?.let { prefix ->
-            val value = q.removePrefix(prefix).trim()
+        typePrefixes.firstOrNull { q.startsWith(normalize(it)) }?.let { prefix ->
+            val value = q.removePrefix(normalize(prefix)).trim()
             if (value.isNotBlank() && value.length <= 500) return "a11y:type:$value"
         }
 
@@ -73,5 +73,6 @@ object AndroidActionRouter {
         .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
         .replace('ى', 'ي').replace(Regex("\\s+"), " ").trim()
 
-    private fun has(value: String, vararg terms: String) = terms.any(value::contains)
+    private fun has(value: String, vararg terms: String) =
+        terms.any { value.contains(normalize(it)) }
 }
