@@ -130,6 +130,16 @@ class TaskPlanExecutorTest {
         }
     }
 
+    @Test fun validatorRejectsSensitiveActionWithoutApproval() {
+        val unsafe = step("delete").copy(
+            action = DeviceAction.CLICK_LABEL,
+            argument = "Delete account",
+            requiresConfirmation = false
+        )
+        val plan = TaskPlan("unsafe_click", "Delete account", listOf(unsafe))
+        assertTrue(TaskPlanValidator.validate(plan).any { it.contains("must require confirmation") })
+    }
+
     @Test fun validatorRejectsForwardDependenciesAndDuplicateIds() {
         val plan = TaskPlan("bad", "Invalid plan", listOf(step("same", listOf("later")), step("same")))
         assertTrue(TaskPlanValidator.validate(plan).isNotEmpty())
