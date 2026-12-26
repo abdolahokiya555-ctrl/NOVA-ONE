@@ -29,15 +29,16 @@ object AgentEngine {
         val explicitPhoneCommand = AndroidActionRouter.route(message)
         if (explicitPhoneCommand != null && (selected == AgentId.AUTO || selected == AgentId.DEVICE)) {
             val label = explicitPhoneCommand.substringAfter(':')
-            val response = when (label) {
-                "youtube" -> "غادي نحاول نفتح YouTube."
-                "whatsapp" -> "غادي نحاول نفتح WhatsApp."
-                "instagram" -> "غادي نحاول نفتح Instagram."
-                "tiktok" -> "غادي نحاول نفتح TikTok."
-                "telegram" -> "غادي نحاول نفتح Telegram."
-                "chrome" -> "غادي نحاول نفتح Chrome."
-                "camera" -> "غادي نفتح الكاميرا."
-                "dialer" -> "غادي نفتح لوحة الاتصال فقط، بلا إجراء مكالمة."
+            val response = when {
+                explicitPhoneCommand.startsWith("app_search:") -> "غادي نقلب على التطبيق المثبت باسم: ${explicitPhoneCommand.substringAfter(':')}."
+                label == "youtube" -> "غادي نحاول نفتح YouTube."
+                label == "whatsapp" -> "غادي نحاول نفتح WhatsApp."
+                label == "instagram" -> "غادي نحاول نفتح Instagram."
+                label == "tiktok" -> "غادي نحاول نفتح TikTok."
+                label == "telegram" -> "غادي نحاول نفتح Telegram."
+                label == "chrome" -> "غادي نحاول نفتح Chrome."
+                label == "camera" -> "غادي نفتح الكاميرا."
+                label == "dialer" -> "غادي نفتح لوحة الاتصال فقط، بلا إجراء مكالمة."
                 else -> "غادي نفتح صفحة الإعدادات المطلوبة."
             }
             return AgentReply(AgentId.DEVICE, response, explicitPhoneCommand)
