@@ -229,8 +229,16 @@ class DriveStorageClient {
         val parents = metadata.optJSONArray("parents") ?: JSONArray()
         require(containsString(parents, folderId)) { "هذا الملف ليس داخل مجلد NOVA-ONE." }
 
-        destination.parentFile?.mkdirs()
-        val temporary = File(destination.parentFile, destination.name + ".part")
+        val parent = destination.parentFile
+            ?: throw IOException("مسار التنزيل المحلي غير صالح.")
+        parent.mkdirs()
+        val canonicalParent = parent.canonicalFile
+        val canonicalDestination = destination.canonicalFile
+        require(canonicalDestination.parentFile == canonicalParent) {
+            "رفض التنزيل: الملف خارج مجلد التنزيل المحدد."
+        }
+        val temporary = File(canonicalParent, canonicalDestination.name + ".${System.nanoTime()}.part")
+        val backup = File(canonicalParent, canonicalDestination.name + ".previous")
         val download = connection("$API/files/${pathSegment(fileId)}?alt=media", accessToken, "GET")
         try {
             val code = download.responseCode
@@ -238,11 +246,18 @@ class DriveStorageClient {
             download.inputStream.buffered().use { input ->
                 temporary.outputStream().buffered().use { output -> input.copyTo(output) }
             }
-            if (destination.exists() && !destination.delete()) {
-                throw IOException("تعذر استبدال الملف المحلي الموجود.")
+            if (backup.exists() && !backup.delete()) {
+                throw IOException("تعذر إزالة نسخة التنزيل الاحتياطية القديمة.")
             }
-            if (!temporary.renameTo(destination)) throw IOException("تعذر حفظ الملف الذي تم تنزيله.")
-            destination
+            if (canonicalDestination.exists() && !canonicalDestination.renameTo(backup)) {
+                throw IOException("تعذر حفظ الملف المحلي السابق قبل الاستبدال.")
+            }
+            if (!temporary.renameTo(canonicalDestination)) {
+                if (backup.exists()) backup.renameTo(canonicalDestination)
+                throw IOException("تعذر حفظ الملف الذي تم تنزيله.")
+            }
+            backup.delete()
+            canonicalDestination
         } catch (error: Exception) {
             temporary.delete()
             throw error
