@@ -120,10 +120,11 @@ class NovaAvatarView @JvmOverloads constructor(
 
             // Eyes, pupils, brows and a talking mouth.
             val eyeY = 0.99f + bob
-            draw(-0.205f, eyeY, 0.438f, 0.095f, 0.12f, 0.045f, 0f, 0f, 0f, floatArrayOf(0.96f,0.98f,1f,1f))
-            draw(0.205f, eyeY, 0.438f, 0.095f, 0.12f, 0.045f, 0f, 0f, 0f, floatArrayOf(0.96f,0.98f,1f,1f))
-            draw(-0.19f + look * 0.001f, eyeY, 0.479f, 0.038f, 0.055f, 0.022f, 0f, 0f, 0f, floatArrayOf(0.08f,0.16f,0.23f,1f))
-            draw(0.22f + look * 0.001f, eyeY, 0.479f, 0.038f, 0.055f, 0.022f, 0f, 0f, 0f, floatArrayOf(0.08f,0.16f,0.23f,1f))
+            val blink = if (t % 4.7 > 4.55) 0.18f else 1f
+            draw(-0.205f, eyeY, 0.438f, 0.095f, 0.12f * blink, 0.045f, 0f, 0f, 0f, floatArrayOf(0.96f,0.98f,1f,1f))
+            draw(0.205f, eyeY, 0.438f, 0.095f, 0.12f * blink, 0.045f, 0f, 0f, 0f, floatArrayOf(0.96f,0.98f,1f,1f))
+            draw(-0.19f + look * 0.001f, eyeY, 0.479f, 0.038f, 0.055f * blink, 0.022f, 0f, 0f, 0f, floatArrayOf(0.08f,0.16f,0.23f,1f))
+            draw(0.22f + look * 0.001f, eyeY, 0.479f, 0.038f, 0.055f * blink, 0.022f, 0f, 0f, 0f, floatArrayOf(0.08f,0.16f,0.23f,1f))
             draw(-0.20f, 1.17f + bob, 0.44f, 0.12f, 0.035f, 0.035f, 0f, 0f, -5f, floatArrayOf(0.24f,0.16f,0.14f,1f))
             draw(0.20f, 1.17f + bob, 0.44f, 0.12f, 0.035f, 0.035f, 0f, 0f, 5f, floatArrayOf(0.24f,0.16f,0.14f,1f))
             draw(0f, 0.73f + bob, 0.475f, 0.075f, 0.035f + talk * 0.065f, 0.025f, 0f, 0f, 0f, floatArrayOf(0.20f,0.07f,0.09f,1f))
