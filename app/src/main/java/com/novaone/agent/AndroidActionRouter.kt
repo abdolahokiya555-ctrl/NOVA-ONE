@@ -19,12 +19,11 @@ object AndroidActionRouter {
      * A partially understood chain is rejected rather than executing only its first half.
      */
     fun routeSequence(message: String): List<String> {
-        val normalized = normalize(message)
-        val separators = Regex("\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\s*")
-        if (!separators.containsMatchIn(normalized)) {
+        val separators = Regex("\\s*(?:ثم|وبعدها|ومن بعد|بعد ذلك|and then|then)\\s*", RegexOption.IGNORE_CASE)
+        if (!separators.containsMatchIn(message)) {
             return route(message)?.let(::listOf).orEmpty()
         }
-        val parts = normalized.split(separators).map(String::trim).filter(String::isNotEmpty)
+        val parts = message.trim().split(separators).map(String::trim).filter(String::isNotEmpty)
         if (parts.size !in 2..10) return emptyList()
         val actions = parts.map { part -> route(part) ?: return emptyList() }
         return actions
@@ -34,15 +33,16 @@ object AndroidActionRouter {
         val q = normalize(message)
 
         // Cross-app actions are accepted only as explicit, direct user commands.
+        val original = message.trim()
         val tapPrefixes = listOf("اضغط على ", "انقر على ", "كليك على ")
-        tapPrefixes.firstOrNull { q.startsWith(normalize(it)) }?.let { prefix ->
-            val target = q.removePrefix(normalize(prefix)).trim().trim('"', '\'', '؟', '.', '!')
+        tapPrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let { prefix ->
+            val target = original.substring(prefix.length).trim().trim('"', '\\'', '؟', '.', '!')
             if (target.isNotBlank() && target.length <= 80) return "a11y:click:$target"
         }
 
         val typePrefixes = listOf("اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:")
-        typePrefixes.firstOrNull { q.startsWith(normalize(it)) }?.let { prefix ->
-            val value = q.removePrefix(normalize(prefix)).trim()
+        typePrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let {
+            val value = original.substringAfter(':', "").trim()
             if (value.isNotBlank() && value.length <= 500) return "a11y:type:$value"
         }
 
