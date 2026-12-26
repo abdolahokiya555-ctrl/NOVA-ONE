@@ -1,0 +1,164 @@
+package com.novaone.agent
+
+import kotlinx.coroutines.CancellationException
+
+enum class TaskState { PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, CANCELLED }
+
+enum class DeviceAction {
+    LAUNCH_APP, INSPECT_WINDOW, CLICK_LABEL, SET_FOCUSED_TEXT,
+    SCROLL_FORWARD, SCROLL_BACKWARD, SWIPE, GO_BACK, WAIT_FOR_STATE
+}
+
+data class TaskStep(
+    val id: String,
+    val title: String,
+    val action: DeviceAction,
+    val argument: String = "",
+    val dependsOn: List<String> = emptyList(),
+    val successCondition: String,
+    val timeoutMs: Long = 15_000,
+    val retryLimit: Int = 0,
+    val requiresConfirmation: Boolean = false,
+    val idempotencyKey: String = id
+)
+
+data class TaskPlan(
+    val id: String,
+    val request: String,
+    val steps: List<TaskStep>
+)
+
+data class RuntimeCheck(val succeeded: Boolean, val detail: String)
+
+data class StepResult(
+    val stepId: String,
+    val state: TaskState,
+    val attempts: Int,
+    val detail: String
+)
+
+data class TaskExecutionResult(
+    val planId: String,
+    val state: TaskState,
+    val steps: List<StepResult>
+)
+
+interface TaskActionRuntime {
+    suspend fun confirm(step: TaskStep): Boolean
+    suspend fun checkPrecondition(step: TaskStep): RuntimeCheck
+    suspend fun perform(step: TaskStep): RuntimeCheck
+    suspend fun verify(step: TaskStep): RuntimeCheck
+}
+
+/** Validates model-produced plans before any Android side effect is allowed. */
+object TaskPlanValidator {
+    private val idPattern = Regex("[A-Za-z0-9_-]{1,64}")
+
+    fun validate(plan: TaskPlan): List<String> {
+        val errors = mutableListOf<String>()
+        if (!idPattern.matches(plan.id)) errors += "Invalid plan id"
+        if (plan.request.isBlank()) errors += "Request is blank"
+        if (plan.steps.isEmpty() || plan.steps.size > 30) errors += "Plan must contain 1..30 steps"
+
+        val seen = mutableSetOf<String>()
+        val positions = mutableMapOf<String, Int>()
+        plan.steps.forEachIndexed { index, step ->
+            if (!idPattern.matches(step.id)) errors += "Invalid step id: ${step.id}"
+            if (!seen.add(step.id)) errors += "Duplicate step id: ${step.id}"
+            positions[step.id] = index
+            if (step.title.isBlank()) errors += "Blank title: ${step.id}"
+            if (step.successCondition.isBlank()) errors += "Missing success condition: ${step.id}"
+            if (step.timeoutMs !in 1_000L..60_000L) errors += "Timeout out of range: ${step.id}"
+            if (step.retryLimit !in 0..2) errors += "Retry limit out of range: ${step.id}"
+            if (step.idempotencyKey.isBlank() || step.idempotencyKey.length > 128) {
+                errors += "Invalid idempotency key: ${step.id}"
+            }
+        }
+        plan.steps.forEachIndexed { index, step ->
+            step.dependsOn.forEach { dependency ->
+                val dependencyIndex = positions[dependency]
+                if (dependencyIndex == null) errors += "Unknown dependency $dependency in ${step.id}"
+                else if (dependencyIndex >= index) errors += "Dependency must precede ${step.id}: $dependency"
+            }
+            if (step.dependsOn.distinct().size != step.dependsOn.size) {
+                errors += "Duplicate dependency in ${step.id}"
+            }
+        }
+        return errors.distinct()
+    }
+}
+
+/**
+ * Sequential executor. It never interprets action arguments as code; all effects
+ * go through a reviewed runtime implementation and every step is verified.
+ */
+class TaskPlanExecutor(
+    private val coordinator: ExecutionCoordinator,
+    private val runtime: TaskActionRuntime
+) {
+    suspend fun execute(plan: TaskPlan): TaskExecutionResult {
+        val validationErrors = TaskPlanValidator.validate(plan)
+        require(validationErrors.isEmpty()) { validationErrors.joinToString("; ") }
+
+        return coordinator.execute("plan:${plan.id}") {
+            val results = mutableListOf<StepResult>()
+            val completed = mutableSetOf<String>()
+            var terminalState = TaskState.SUCCEEDED
+
+            for (step in plan.steps) {
+                if (step.dependsOn.any { it !in completed }) {
+                    results += StepResult(step.id, TaskState.SKIPPED, 0, "Dependency did not succeed")
+                    terminalState = TaskState.FAILED
+                    break
+                }
+
+                if (step.requiresConfirmation && !runtime.confirm(step)) {
+                    results += StepResult(step.id, TaskState.CANCELLED, 0, "User did not confirm")
+                    terminalState = TaskState.CANCELLED
+                    break
+                }
+
+                var attempts = 0
+                var result: StepResult? = null
+                while (attempts <= step.retryLimit) {
+                    attempts++
+                    try {
+                        val precondition = runtime.checkPrecondition(step)
+                        if (!precondition.succeeded) {
+                            result = StepResult(step.id, TaskState.FAILED, attempts, "Precondition: ${precondition.detail}")
+                            break
+                        }
+                        val action = runtime.perform(step)
+                        if (!action.succeeded) {
+                            result = StepResult(step.id, TaskState.FAILED, attempts, "Action: ${action.detail}")
+                            if (attempts <= step.retryLimit) continue
+                            break
+                        }
+                        val verification = runtime.verify(step)
+                        result = if (verification.succeeded) {
+                            StepResult(step.id, TaskState.SUCCEEDED, attempts, verification.detail)
+                        } else {
+                            StepResult(step.id, TaskState.FAILED, attempts, "Verification: ${verification.detail}")
+                        }
+                        if (result.state == TaskState.SUCCEEDED || attempts > step.retryLimit) break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        result = StepResult(step.id, TaskState.FAILED, attempts, failure.message ?: failure::class.java.simpleName)
+                        if (attempts > step.retryLimit) break
+                    }
+                }
+
+                val finalResult = result ?: StepResult(step.id, TaskState.FAILED, attempts, "No result")
+                results += finalResult
+                if (finalResult.state != TaskState.SUCCEEDED) {
+                    terminalState = TaskState.FAILED
+                    break
+                }
+                completed += step.id
+            }
+
+            TaskExecutionResult(plan.id, terminalState, results)
+        }
+    }
+}
