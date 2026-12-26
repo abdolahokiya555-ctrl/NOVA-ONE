@@ -59,6 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val huggingFaceCredentials by lazy { HuggingFaceCredentialStore(applicationContext) }
     private val geminiClient by lazy { GeminiInteractionsClient(applicationContext) }
     private lateinit var geminiButton: Button
+    private lateinit var huggingFaceButton: Button
     private lateinit var driveButton: Button
     private val driveStorage by lazy { DriveStorageClient() }
     private val driveAuthorizationRequestCode = 4203
@@ -174,6 +175,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(accent, 14)
             setOnClickListener { prepareLocalAi() }
         }
+        huggingFaceButton = Button(this).apply {
+            text = "إدارة رمز تنزيل Gemma"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 14)
+            setOnClickListener { manageHuggingFaceToken() }
+        }
         geminiButton = Button(this).apply {
             text = "ربط Google AI Studio"
             textSize = 12f
@@ -208,6 +216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
+        statusCard.addView(huggingFaceButton)
         statusCard.addView(geminiButton)
         statusCard.addView(driveButton)
         statusCard.addView(accessibilityButton)
@@ -393,7 +402,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun manageHuggingFaceToken() {
+        AlertDialog.Builder(this)
+            .setTitle("رمز Hugging Face")
+            .setMessage("رمز القراءة محفوظ مشفراً داخل Android Keystore ويُستخدم فقط لتنزيل نموذج Gemma. حذف الرمز لا يحذف ملف النموذج المثبت.")
+            .setNegativeButton("إغلاق", null)
+            .setPositiveButton("حذف الرمز من هذا الهاتف") { _, _ ->
+                runCatching { huggingFaceCredentials.clearToken() }
+                    .onSuccess {
+                        updateAiControls()
+                        Toast.makeText(this, "تم حذف رمز Hugging Face المحلي.", Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure {
+                        Toast.makeText(this, "تعذر حذف الرمز: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+            }
+            .show()
+    }
+
     private fun updateAiControls() {
+        if (::huggingFaceButton.isInitialized) {
+            huggingFaceButton.visibility =
+                if (huggingFaceCredentials.hasToken()) View.VISIBLE else View.GONE
+        }
         if (::geminiButton.isInitialized) {
             geminiButton.text = if (geminiCredentials.hasApiKey())
                 "Google AI Studio مرتبط • تغيير المفتاح"
