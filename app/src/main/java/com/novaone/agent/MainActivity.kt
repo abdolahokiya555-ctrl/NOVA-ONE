@@ -41,7 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var aiButton: Button
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private val geminiCredentials by lazy { GeminiCredentialStore(applicationContext) }
-    private val geminiClient by lazy { GeminiInteractionsClient() }
+    private val geminiClient by lazy { GeminiInteractionsClient(applicationContext) }
     private lateinit var geminiButton: Button
     private var tts: TextToSpeech? = null
     private var ttsReady = false
