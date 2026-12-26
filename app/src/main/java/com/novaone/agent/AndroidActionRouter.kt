@@ -52,7 +52,7 @@ object AndroidActionRouter {
             if (target.isNotBlank() && target.length <= 80) return "a11y:click:$target"
         }
 
-        val typePrefixes = listOf("اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:")
+        val typePrefixes = listOf("اكتب في الحقل:", "اكتب فالحقل:", "كتب فالحقل:", "كتب ف الخانة:", "type:", "enter text:")
         typePrefixes.firstOrNull { normalize(original).startsWith(normalize(it)) }?.let {
             val value = original.substringAfter(':', "").trim()
             if (value.isNotBlank() && value.length <= 500) return "a11y:type:$value"
