@@ -13,6 +13,13 @@ class AndroidToolPack(private val executor: ActionExecutor) {
             "label" to "Visible app name, for example YouTube",
             "package" to "Optional Android package name"
         )))
+        registry.register(actionTool(
+            "android.open_url",
+            "Open an HTTP or HTTPS web address in the user's default browser. For web research, open a search-results URL, then request screen observation.",
+            ToolRisk.REVERSIBLE,
+            NovaAction.OPEN_URL,
+            mapOf("url" to "A complete HTTP or HTTPS URL")
+        ))
         registry.register(actionTool("android.tap_text", "Tap a visible accessibility control by its exact or partial displayed text.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TAP, mapOf("text" to "Visible control text")))
         registry.register(actionTool("android.type_text", "Type text into the currently focused field in the foreground app.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TYPE, mapOf("text" to "Text to enter")))
         registry.register(actionTool("android.scroll_forward", "Scroll the current foreground screen down.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_FORWARD))
@@ -49,7 +56,7 @@ class AndroidToolPack(private val executor: ActionExecutor) {
 
         override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
             val params = when (action) {
-                NovaAction.OPEN_APP -> buildMap {
+                NovaAction.OPEN_URL -> mapOf("url" to arguments["url"].orEmpty())\n                NovaAction.OPEN_APP -> buildMap {
                     arguments["label"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("label", it) }
                     arguments["package"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("package", it) }
                 }
@@ -57,7 +64,7 @@ class AndroidToolPack(private val executor: ActionExecutor) {
                     mapOf("text" to arguments["text"].orEmpty())
                 else -> emptyMap()
             }
-            if (action == NovaAction.OPEN_APP && params.isEmpty()) {
+            if (action == NovaAction.OPEN_URL && params["url"].isNullOrBlank()) {\n                return ToolOutcome(false, false, "A web URL is required.")\n            }\n            if (action == NovaAction.OPEN_APP && params.isEmpty()) {
                 return ToolOutcome(false, false, "Provide an app label or package name.")
             }
             if (action in setOf(NovaAction.ACCESSIBILITY_TAP, NovaAction.ACCESSIBILITY_TYPE) &&
