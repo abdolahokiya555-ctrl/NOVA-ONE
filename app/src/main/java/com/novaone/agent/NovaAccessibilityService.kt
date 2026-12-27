@@ -119,9 +119,10 @@ class NovaAccessibilityService : AccessibilityService() {
         }
     }
 
-    internal fun scrollForward(userConfirmed: Boolean): ActionResult {
+    internal fun scrollForward(userConfirmed: Boolean, expectedPackage: String? = null): ActionResult {
         if (!userConfirmed) return ActionResult.DENIED_NOT_CONFIRMED
         val root = rootInActiveWindow ?: return ActionResult.NO_ACTIVE_WINDOW
+        if (expectedPackage != null && root.packageName?.toString() != expectedPackage) return ActionResult.WRONG_APP
         return if (root.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
             ActionResult.SUCCESS
         } else {
