@@ -130,18 +130,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = Typeface.DEFAULT_BOLD
         })
         statusCard.addView(TextView(this).apply {
-            text = "النموذج كيتشغل محلياً بعد التحميل • بلا API سحابية"
+            text = "نموذج الرؤية واللغة كيتشغل محلياً بعد التحميل • بلا API سحابية"
             textSize = 11f
             setTextColor(muted)
         })
         aiStatus = TextView(this).apply {
-            text = "النموذج غير مثبت • الحجم التقريبي 584 MB"
+            text = "نموذج الرؤية متعدد الوسائط غير مثبت • حوالي 820 MB"
             textSize = 11f
             setTextColor(muted)
             setPadding(0, dp(7), 0, dp(3))
         }
         aiButton = Button(this).apply {
-            text = "تحميل نموذج الذكاء الاصطناعي (584 MB)"
+            text = "تحميل نموذج الرؤية والذكاء الاصطناعي (820 MB)"
             textSize = 12f
             setTextColor(navy)
             typeface = Typeface.DEFAULT_BOLD
@@ -520,8 +520,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             aiStatus.text = "النموذج موجود على الهاتف. اضغط لتشغيله."
             aiButton.text = "تشغيل نموذج الذكاء الاصطناعي"
         } else {
-            aiStatus.text = "النموذج غير مثبت • الحجم التقريبي 584 MB"
-            aiButton.text = "تحميل نموذج الذكاء الاصطناعي (584 MB)"
+            aiStatus.text = "النموذج غير مثبت • الحجم التقريبي 820 MB"
+            aiButton.text = "تحميل نموذج الذكاء الاصطناعي (820 MB)"
         }
     }
 
@@ -544,7 +544,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         AlertDialog.Builder(this)
             .setTitle("تحميل نموذج الذكاء الاصطناعي")
-            .setMessage("حجم النموذج حوالي 584 MB. غادي يتحمل مرة واحدة ويتخزن فالهاتف. من بعد يقدر يخدم بلا إنترنت. راجع شروط استعمال Gemma قبل التحميل، واستعمل Wi-Fi إذا كان حجم البيانات مهم بالنسبة ليك.")
+            .setMessage("حجم النموذج حوالي 820 MB. هذا نموذج رؤية ولغة متعدد الوسائط InternVL 3.5 1B يفحص الصور ولقطات الشاشة محلياً دون رفعها. غادي يتحمل مرة واحدة ويتخزن فالهاتف. استعمل Wi-Fi وتأكد من توفر مساحة وذاكرة كافية. الترخيص Apache 2.0.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("تحميل") { _, _ -> downloadAndActivateAi() }
             .show()
@@ -578,14 +578,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val minAvailableRam = 1800L * 1024L * 1024L
         val availableMb = memory.availMem / (1024L * 1024L)
         check(memory.totalMem >= minTotalRam) {
-            "الذاكرة الإجمالية للهاتف أقل من الحد المحافظ لتشغيل Gemma 1B. النموذج باقي مخزّن، ولكن التشغيل توقف لحماية التطبيق."
+            "الذاكرة الإجمالية للهاتف أقل من الحد المحافظ لتشغيل InternVL 3.5 1B. النموذج باقي مخزّن، ولكن التشغيل توقف لحماية التطبيق."
         }
         check(memory.availMem >= minAvailableRam) {
-            "الذاكرة المتاحة حالياً هي حوالي $availableMb MB، وGemma محتاج تقريباً 1800 MB فارغة على الأقل عند بدء التشغيل. سد التطبيقات الأخرى، أعد تشغيل الهاتف، ثم جرّب مرة أخرى."
+            "الذاكرة المتاحة حالياً هي حوالي $availableMb MB، ونموذج الرؤية محتاج تقريباً 1800 MB فارغة على الأقل عند بدء التشغيل. سد التطبيقات الأخرى، أعد تشغيل الهاتف، ثم جرّب مرة أخرى."
         }
         aiStatus.text = "جاري تحميل النموذج فالذاكرة. أول تشغيل يقدر ياخذ شوية الوقت..."
         localAi.initialize()
-        aiStatus.text = "Gemma 3 1B مفعّل • الاستدلال محلي وبلا API."
+        aiStatus.text = "InternVL 3.5 1B مفعّل • الاستدلال محلي وبلا API."
         aiButton.text = "الذكاء الاصطناعي مفعّل"
         aiButton.isEnabled = false
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()

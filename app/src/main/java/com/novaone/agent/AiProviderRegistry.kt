@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -48,9 +49,20 @@ object AiProviderConfigStore {
   context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString("provider",s.provider.id).putString("base_url",base).putString("model",s.model.trim()).putString("secret",encrypted).apply()
  }
  private fun validateUrl(value:String) {
-  require(value.startsWith("https://") || value.startsWith("http://localhost") || value.startsWith("http://127.0.0.1") || value.startsWith("http://10.") || value.startsWith("http://192.168.") || value.startsWith("http://172.16.") || value.startsWith("http://172.17.") || value.startsWith("http://172.18.") || value.startsWith("http://172.19.") || value.startsWith("http://172.2") || value.startsWith("http://172.30.") || value.startsWith("http://172.31.")) { "استعمل HTTPS أو عنوان شبكة محلية." }
-  require(value.length<=500 && value.count{it=='/'}>=2)
+  val uri = runCatching { URI(value) }.getOrNull() ?: throw IllegalArgumentException("عنوان الخدمة غير صالح.")
+  val host = uri.host?.lowercase().orEmpty()
+  val secure = uri.scheme == "https"
+  val local = uri.scheme == "http" && (
+   host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" ||
+   host.startsWith("10.") || host.startsWith("192.168.") ||
+   Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\..+").matches(host)
+  )
+  require((secure || local) && host.isNotBlank() && uri.userInfo == null && value.length <= 500) {
+   "استعمل HTTPS، أو عنوان شبكة محلية خاصاً. لا تُرسل مفاتيحك عبر HTTP عام."
+  }
+  require(uri.query == null && uri.fragment == null) { "عنوان الخدمة لا يجب أن يحتوي query أو fragment." }
  }
+
  private fun secretKey():SecretKey {
   val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
   (store.getKey(ALIAS,null) as? SecretKey)?.let{return it}

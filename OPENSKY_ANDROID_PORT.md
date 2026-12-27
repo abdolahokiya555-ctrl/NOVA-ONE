@@ -50,6 +50,12 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 - The same local model now receives actual screenshot pixels during the Android agent's closed loop, in addition to Accessibility labels and OCR. Images are processed on-device and deleted after analysis.
 - The microphone button now toggles repeated Arabic (Morocco) Android speech-recognition sessions; microphone permission is requested at runtime and the UI discloses that Android's recognition service may process audio externally. This is continuous turn-taking, not OpenSky's raw PCM live audio transport.
 
+## Multimodal, voice and provider implementation
+
+- Replaced the text-only model with `litert-community/InternVL3_5-1B` (Apache-2.0, approximately 820 MB). The model accepts image pixels through LiteRT-LM `Content.ImageFile` and is used by the dynamic screen-observation loop. Screenshots remain local and are deleted after inference.
+- The microphone button runs repeated Arabic (Morocco) Android speech-recognition sessions. This provides continuous turn-taking, not the upstream raw PCM/WebSocket live pipeline. Android's recognition service may process audio externally, as disclosed in the UI.
+- Added explicit provider selection for on-device, OpenAI, Gemini, OpenRouter, DeepSeek, Vercel AI Gateway, Ollama and custom OpenAI-compatible services. API keys are encrypted using Android Keystore AES-GCM. Provider errors do not silently fall back. Device-control planning remains local.
+
 ## Current verification
 
 A previous CI run for commit `e0f614fb4cc78d27a62fa4804d92e6e13a685c3d` completed successfully, including unit tests and debug APK build. That run predates the latest workflow, accessibility and screen-capture changes. The latest commit must pass CI before it can be called build-verified.
