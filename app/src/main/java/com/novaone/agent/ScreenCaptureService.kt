@@ -211,7 +211,7 @@ class ScreenCaptureService : Service() {
         }
         return builder
             .setContentTitle("NOVA-ONE")
-            .setContentText("مشاركة الشاشة نشطة بإذن منك. أوقفها من التطبيق أو الإشعار.")
+            .setContentText("مشاركة الشاشة نشطة بإذن منك. أوقفها من داخل التطبيق.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
