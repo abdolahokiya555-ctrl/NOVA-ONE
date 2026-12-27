@@ -10,10 +10,12 @@ import android.widget.Toast
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Path
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.Display
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -26,6 +28,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import android.util.Log
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
 import androidx.webkit.WebViewAssetLoader
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -63,7 +68,7 @@ class NovaAccessibilityService : AccessibilityService() {
             return true
         }
         fun setAvatarState(state: String) { active?.updateAvatarState(state) }
-        fun observeCurrentScreen(): Map<String, String>? = active?.snapshotCurrentScreen()
+        suspend fun observeCurrentScreen(): Map<String, String>? = active?.observeScreenSnapshot()
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); active = this }
@@ -461,6 +466,67 @@ class NovaAccessibilityService : AccessibilityService() {
         verification, code, message, recoverable, System.currentTimeMillis(),
         mapOf("startedAt" to startedAt.toString())
     )
+
+    private suspend fun observeScreenSnapshot(): Map<String, String>? {
+        val snapshot = snapshotCurrentScreen() ?: return null
+        val screenshot = captureScreenshotBase64()
+        return if (screenshot != null) {
+            snapshot + mapOf("screenshotBase64" to screenshot, "screenshotMimeType" to "image/jpeg")
+        } else {
+            snapshot + mapOf("screenshotStatus" to "unavailable")
+        }
+    }
+
+    private suspend fun captureScreenshotBase64(): String? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            try {
+                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor,
+                    object : AccessibilityService.TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                            val hardwareBuffer = screenshot.hardwareBuffer
+                            try {
+                                val hardwareBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                                val bitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                                hardwareBitmap?.recycle()
+                                if (bitmap == null) {
+                                    if (continuation.isActive) continuation.resume(null)
+                                    return
+                                }
+                                val scale = minOf(1f, 768f / bitmap.width, 768f / bitmap.height)
+                                val outputBitmap = if (scale < 1f) {
+                                    Bitmap.createScaledBitmap(
+                                        bitmap,
+                                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                                        true
+                                    ).also { bitmap.recycle() }
+                                } else bitmap
+                                val output = ByteArrayOutputStream()
+                                val compressed = outputBitmap.compress(Bitmap.CompressFormat.JPEG, 55, output)
+                                outputBitmap.recycle()
+                                val encoded = if (compressed) Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP) else null
+                                if (continuation.isActive) continuation.resume(encoded)
+                            } catch (error: Exception) {
+                                Log.w("NOVA-Accessibility", "Screen image conversion failed", error)
+                                if (continuation.isActive) continuation.resume(null)
+                            } finally {
+                                hardwareBuffer.close()
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            Log.w("NOVA-Accessibility", "Screen capture unavailable: $errorCode")
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    }
+                )
+            } catch (error: Exception) {
+                Log.w("NOVA-Accessibility", "Screen capture request failed", error)
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
 
     private fun snapshotCurrentScreen(): Map<String, String>? {
         val root = rootInActiveWindow ?: return null
