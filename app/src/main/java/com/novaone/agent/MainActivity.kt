@@ -101,6 +101,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var autonomousModeEnabled = false
     private lateinit var autonomousModeButton: Button
     private lateinit var stopAutonomousButton: Button
+    private lateinit var autonomousProgress: TextView
     private var activeAutonomousCancellation: AtomicBoolean? = null
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -459,6 +460,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         composerCard.addView(autonomyControls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
         ).apply { bottomMargin = dp(7) })
+        autonomousProgress = TextView(this).apply {
+            visibility = View.GONE
+            textSize = 10f
+            setTextColor(muted)
+            maxLines = 4
+            setPadding(dp(7), dp(5), dp(7), dp(7))
+            background = rounded(0xFF172538.toInt(), 12)
+        }
+        composerCard.addView(autonomousProgress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) })
         composerCard.addView(composer)
         composerCard.addView(TextView(this).apply {
             text = "المحادثات كتتحفظ محلياً على الهاتف."
@@ -643,6 +655,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         NovaAccessibilityService.setAvatarState("thinking")
         agentStatus.text = "NOVA AUTONOMOUS • كيبني خطة التنفيذ..."
+        autonomousProgress.visibility = View.VISIBLE
+        autonomousProgress.text = "كنحضّر المهمة والأدوات..."
         val cancellation = AtomicBoolean(false)
         activeAutonomousCancellation = cancellation
         stopAutonomousButton.isEnabled = true
@@ -670,7 +684,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     model = GeminiToolCallingModel(applicationContext, modelId),
                     registry = registry,
                     consentGate = ActivityToolConsentGate(this@MainActivity),
-                    checkpoints = SharedPreferencesCheckpointStore(applicationContext),
+                    checkpoints = SharedPreferencesCheckpointStore(applicationContext) { checkpoint ->
+                        runOnUiThread {
+                            autonomousProgress.visibility = View.VISIBLE
+                            val latest = checkpoint.transcript.takeLast(3).joinToString("\n") {
+                                "• ${it.toolId}: ${it.summary.take(110)} ${if (it.verified) "✓" else "…"}"
+                            }
+                            autonomousProgress.text = "المهمة: ${checkpoint.status.name} • الخطوة ${checkpoint.step}/10" +
+                                if (latest.isBlank()) "\nبانتظار أول إجراء..." else "\n$latest"
+                            agentStatus.text = "NOVA AUTONOMOUS • ${checkpoint.status.name} • ${checkpoint.step}/10"
+                        }
+                    },
                     maxSteps = 10,
                     requireToolExecution = true
                 )
