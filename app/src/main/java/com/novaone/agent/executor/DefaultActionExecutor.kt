@@ -62,6 +62,14 @@ class DefaultActionExecutor(
                 NovaAction.OPEN_URL -> openUrl(command)
                 NovaAction.OPEN_SYSTEM_PAGE -> openSystemPage(command)
                 NovaAction.ACCESSIBILITY_TAP -> accessibilityAction(command, AccessibilityCommand.TapText(command.params["text"].orEmpty()))
+                NovaAction.ACCESSIBILITY_TAP_POINT -> accessibilityAction(command, AccessibilityCommand.TapPoint(command.params["x"]?.toFloatOrNull() ?: -1f, command.params["y"]?.toFloatOrNull() ?: -1f))
+                NovaAction.ACCESSIBILITY_SWIPE -> accessibilityAction(command, AccessibilityCommand.Swipe(
+                    command.params["start_x"]?.toFloatOrNull() ?: -1f,
+                    command.params["start_y"]?.toFloatOrNull() ?: -1f,
+                    command.params["end_x"]?.toFloatOrNull() ?: -1f,
+                    command.params["end_y"]?.toFloatOrNull() ?: -1f,
+                    command.params["duration_ms"]?.toLongOrNull() ?: 450L
+                ))
                 NovaAction.ACCESSIBILITY_TYPE -> accessibilityAction(command, AccessibilityCommand.SetFocusedText(command.params["text"].orEmpty()))
                 NovaAction.ACCESSIBILITY_SCROLL_FORWARD -> accessibilityAction(command, AccessibilityCommand.Scroll(true))
                 NovaAction.ACCESSIBILITY_SCROLL_BACKWARD -> accessibilityAction(command, AccessibilityCommand.Scroll(false))
