@@ -1,6 +1,7 @@
 package com.novaone.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
@@ -8,6 +9,8 @@ import android.widget.EditText
 import android.widget.Toast
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -220,6 +223,8 @@ class NovaAccessibilityService : AccessibilityService() {
                     )
                 val accepted = when (command) {
                     is AccessibilityCommand.TapText -> performTap(command.text)
+                    is AccessibilityCommand.TapPoint -> performTapPoint(command.x, command.y)
+                    is AccessibilityCommand.Swipe -> performSwipe(command.startX, command.startY, command.endX, command.endY, command.durationMs)
                     is AccessibilityCommand.SetFocusedText -> performSetText(command.text)
                     is AccessibilityCommand.Scroll -> performScroll(command.forward)
                     is AccessibilityCommand.GlobalAction -> performGlobal(command.action)
@@ -242,7 +247,7 @@ class NovaAccessibilityService : AccessibilityService() {
                             is AccessibilityCommand.TapText -> PostconditionVerifier.verifyClick(before, snapshot)
                             is AccessibilityCommand.SetFocusedText ->
                                 PostconditionVerifier.verifyTypeText(before, snapshot, command.text)
-                            is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction ->
+                            is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction, is AccessibilityCommand.TapPoint, is AccessibilityCommand.Swipe ->
                                 if (snapshot != null && (
                                     before.windowId != snapshot.windowId ||
                                     before.packageName != snapshot.packageName ||
@@ -267,7 +272,7 @@ class NovaAccessibilityService : AccessibilityService() {
                         PostconditionVerifier.verifyClick(before, after)
                     is AccessibilityCommand.SetFocusedText ->
                         PostconditionVerifier.verifyTypeText(before, after, command.text)
-                    is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction ->
+                    is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction, is AccessibilityCommand.TapPoint, is AccessibilityCommand.Swipe ->
                         if (after != null && (
                             before.windowId != after.windowId ||
                             before.packageName != after.packageName ||
@@ -342,6 +347,38 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun performTapPoint(x: Float, y: Float): Boolean {
+        if (x !in 0f..1f || y !in 0f..1f) return false
+        val metrics = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(x * metrics.widthPixels, y * metrics.heightPixels)
+            lineTo(x * metrics.widthPixels + 1f, y * metrics.heightPixels + 1f)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 90L))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private fun performSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long
+    ): Boolean {
+        if (listOf(startX, startY, endX, endY).any { it !in 0f..1f } || durationMs !in 100L..2000L) return false
+        val metrics = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(startX * metrics.widthPixels, startY * metrics.heightPixels)
+            lineTo(endX * metrics.widthPixels, endY * metrics.heightPixels)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     private fun performSetText(value: String): Boolean {
@@ -438,6 +475,9 @@ class NovaAccessibilityService : AccessibilityService() {
                     ?: node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
             }
             if (!label.isNullOrBlank() && label != "[password field hidden]" && label != "[editable field hidden]") {
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                val boundsText = "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}"
                 val role = node.className?.toString()?.substringAfterLast('.')?.take(32).orEmpty()
                 val flags = buildList {
                     if (node.isClickable) add("clickable")
@@ -445,7 +485,7 @@ class NovaAccessibilityService : AccessibilityService() {
                     if (node.isEnabled) add("enabled")
                 }.joinToString(",")
                 val id = node.viewIdResourceName?.substringAfterLast('/')?.take(48).orEmpty()
-                lines += "${lines.size + 1}. [${role}; ${flags}; id=${id}] ${label.take(180)}"
+                lines += "${lines.size + 1}. [${role}; ${flags}; id=${id}; bounds=${boundsText}] ${label.take(180)}"
             }
             for (index in 0 until node.childCount) {
                 val child = node.getChild(index) ?: continue
@@ -456,6 +496,8 @@ class NovaAccessibilityService : AccessibilityService() {
         return mapOf(
             "package" to root.packageName?.toString().orEmpty(),
             "windowId" to root.windowId.toString(),
+            "screenWidthPx" to resources.displayMetrics.widthPixels.toString(),
+            "screenHeightPx" to resources.displayMetrics.heightPixels.toString(),
             "visibleControls" to lines.joinToString("\n").take(7000)
         )
     }
