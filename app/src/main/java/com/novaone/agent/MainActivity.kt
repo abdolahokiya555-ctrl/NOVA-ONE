@@ -335,7 +335,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val devicePlan = AndroidTaskPlanner.parse(this, message)
         if (devicePlan != null) {
-            confirmDeviceTask(devicePlan)
+            confirmDeviceTask(devicePlan, message, localAi.isReady())
             return
         }
 
@@ -357,7 +357,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         addMessage("NOVA", "ما قدرتش نبني خطة آمنة: ${error.message ?: "خطأ غير معروف"}. ما تنفذ حتى إجراء.")
                         null
                     }
-                    if (plan != null) confirmDeviceTask(plan)
+                    if (plan != null) confirmDeviceTask(plan, message, true)
                     else addMessage("NOVA", "النموذج ما أنتجش خطة صالحة أو الهدف ما تطابقش تطبيقاً مثبتاً بشكل وحيد. ما تنفذ حتى إجراء.")
                     agentStatus.text = "NOVA DEVICE • جاهز"
                 }
@@ -458,8 +458,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
         val minTotalRam = 3L * 1024L * 1024L * 1024L
-        // Gemma/LiteRT may allocate large native buffers during initialization.
-        // Refuse startup when free RAM is low instead of risking Android killing the app.
         val minAvailableRam = 1800L * 1024L * 1024L
         val availableMb = memory.availMem / (1024L * 1024L)
         check(memory.totalMem >= minTotalRam) {
@@ -476,21 +474,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
     }
 
-    private fun confirmDeviceTask(plan: DeviceTaskPlan) {
+    private fun confirmDeviceTask(plan: DeviceTaskPlan, userGoal: String, dynamic: Boolean) {
         val summary = plan.steps.mapIndexed { index, step ->
             "${index + 1}. ${AndroidTaskPlanner.describe(step)}"
         }.joinToString("\n")
+        val executionMode = if (dynamic) {
+            "\n\nبعد الخطوة الأولى، غادي يفحص الوكيل الشاشة ويعيد اختيار الخطوة التالية بعد كل نتيجة (حتى 12 خطوة)."
+        } else {
+            "\n\nسيتم تنفيذ الخطة المعروضة كما هي؛ فعّل النموذج المحلي لتشغيل إعادة التخطيط الديناميكية."
+        }
         AlertDialog.Builder(this)
             .setTitle("مراجعة خطة التنفيذ")
-            .setMessage("$summary\n\nغادي ننفذ الخطوات بالتتابع. تقدر توقف التنفيذ أثناء العمل.")
+            .setMessage("$summary$executionMode\n\nتقدر توقف التنفيذ أثناء العمل.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("تأكيد وتنفيذ") { _, _ ->
-                executeDeviceTask(plan)
+                executeDeviceTask(plan, userGoal, dynamic)
             }
             .show()
     }
 
-    private fun executeDeviceTask(plan: DeviceTaskPlan) {
+    private fun executeDeviceTask(plan: DeviceTaskPlan, userGoal: String, dynamic: Boolean) {
         if (activeDeviceTaskRunner != null) {
             Toast.makeText(this, "كاينة مهمة أخرى قيد التنفيذ.", Toast.LENGTH_SHORT).show()
             return
@@ -498,8 +501,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val runner = AndroidDeviceTaskRunner(this)
         activeDeviceTaskRunner = runner
         val progress = AlertDialog.Builder(this)
-            .setTitle("تنفيذ المهمة")
-            .setMessage("جاري تنفيذ الخطوات بالتتابع...")
+            .setTitle(if (dynamic) "وكيل Android الديناميكي" else "تنفيذ المهمة")
+            .setMessage("جاري تنفيذ الخطوات...")
             .setNegativeButton("إيقاف التنفيذ", null)
             .create()
         progress.setCancelable(false)
@@ -511,12 +514,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         activityScope.launch {
             try {
-                val result = runner.execute(plan)
+                val result = if (dynamic && localAi.isReady()) {
+                    runner.executeDynamic(plan, userGoal, localAi) { update ->
+                        progress.setMessage(update)
+                    }
+                } else {
+                    runner.execute(plan)
+                }
                 progress.dismiss()
-                addMessage(
-                    "NOVA • تنفيذ الجهاز",
-                    "${result.message}\\nاكتملت ${result.completed} من ${result.total} خطوات."
-                )
+                val detail = if (dynamic) {
+                    "${result.message}\nعدد الإجراءات المنفذة: ${result.completed}."
+                } else {
+                    "${result.message}\nاكتملت ${result.completed} من ${result.total} خطوات."
+                }
+                addMessage("NOVA • تنفيذ الجهاز", detail)
             } catch (error: Exception) {
                 progress.dismiss()
                 addMessage("NOVA • تنفيذ الجهاز", "توقف التنفيذ بسبب خطأ: ${error.message ?: "غير معروف"}")

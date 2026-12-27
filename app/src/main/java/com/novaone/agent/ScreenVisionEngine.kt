@@ -15,9 +15,8 @@ import java.util.concurrent.TimeUnit
  * On-device screen perception.
  *
  * Android Accessibility supplies semantic labels (including Arabic). Bundled
- * ML Kit OCR adds pixel-derived text for controls that expose no accessibility
- * label. Frames are processed locally, never uploaded, and deleted afterward.
- * The bundled ML Kit Latin recognizer is not an Arabic OCR model.
+ * ML Kit OCR adds pixel-derived Latin text where controls expose no label.
+ * Frames are processed locally, never uploaded, and deleted afterward.
  */
 object ScreenVisionEngine {
     suspend fun inspect(
@@ -25,7 +24,7 @@ object ScreenVisionEngine {
         expectedPackage: String? = null
     ): ScreenObservation {
         val appContext = context.applicationContext
-        val packageName = withContext(Dispatchers.Main.immediate) {
+        val initialPackage = withContext(Dispatchers.Main.immediate) {
             AndroidDeviceBridge.activePackageName()
         }
         val accessible = withContext(Dispatchers.Main.immediate) {
@@ -41,13 +40,22 @@ object ScreenVisionEngine {
                 screenshot.delete()
             }
         } else emptyList()
+        val finalPackage = withContext(Dispatchers.Main.immediate) {
+            AndroidDeviceBridge.activePackageName()
+        }
+        val packageStable = initialPackage == finalPackage &&
+            (expectedPackage == null || finalPackage == expectedPackage)
         return ScreenObservation(
-            packageName = packageName,
+            packageName = finalPackage,
             capturedAtMillis = System.currentTimeMillis(),
-            screenshotAvailable = screenshot != null,
-            elements = (accessible + ocr).distinctBy {
-                ScreenObservation.normalize(it.text) to it.source
-            }.take(450)
+            screenshotAvailable = screenshot != null && packageStable,
+            elements = if (packageStable) {
+                (accessible + ocr).distinctBy {
+                    ScreenObservation.normalize(it.text) to it.source
+                }.take(450)
+            } else {
+                emptyList()
+            }
         )
     }
 

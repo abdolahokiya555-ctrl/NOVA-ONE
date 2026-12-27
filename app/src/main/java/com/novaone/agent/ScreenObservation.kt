@@ -19,7 +19,8 @@ data class ScreenObservation(
     val screenshotAvailable: Boolean,
     val elements: List<ScreenTextElement>
 ) {
-    fun containsExactText(expected: String): Boolean {
+    fun containsExactText(expected: String, expectedPackage: String? = null): Boolean {
+        if (expectedPackage != null && packageName != expectedPackage) return false
         val needle = normalize(expected)
         if (needle.isEmpty()) return false
         return elements.any { normalize(it.text) == needle }
