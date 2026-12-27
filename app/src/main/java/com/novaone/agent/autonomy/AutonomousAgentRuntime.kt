@@ -98,8 +98,10 @@ interface NovaToolCallingModel {
     suspend fun nextTurn(context: AgentTurnContext, availableTools: List<ToolSpec>): ModelTurn
 }
 
+enum class ConsentDecision { DENY, ALLOW_ONCE, ALLOW_FOR_TASK }
+
 interface ToolConsentGate {
-    suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String): Boolean
+    suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String): ConsentDecision
 }
 
 interface TaskCheckpointStore {
@@ -146,6 +148,7 @@ class AutonomousAgentRuntime(
         require(taskId.isNotBlank() && goal.isNotBlank())
         val feedback = mutableListOf<ToolFeedback>()
         val seenCallIds = mutableSetOf<String>()
+        val approvedRisksForTask = mutableSetOf<ToolRisk>()
         var assistantMessage = ""
         var step = 0
 
@@ -208,14 +211,16 @@ class AutonomousAgentRuntime(
                     )
                     continue
                 }
-                if (spec.risk == ToolRisk.PRIVATE_DATA ||
-                    spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT ||
-                    spec.risk == ToolRisk.DESTRUCTIVE
+                if (spec.risk in setOf(ToolRisk.PRIVATE_DATA, ToolRisk.EXTERNAL_SIDE_EFFECT, ToolRisk.DESTRUCTIVE) &&
+                    spec.risk !in approvedRisksForTask
                 ) {
-                    val approved = consentGate.approve(spec, call, goal)
-                    if (!approved) {
-                        checkpoint(TaskStatus.CONSENT_DENIED)
-                        return AgentRunResult(taskId, TaskStatus.CONSENT_DENIED, "User declined: ${spec.description}", feedback, step)
+                    when (consentGate.approve(spec, call, goal)) {
+                        ConsentDecision.DENY -> {
+                            checkpoint(TaskStatus.CONSENT_DENIED)
+                            return AgentRunResult(taskId, TaskStatus.CONSENT_DENIED, "User declined: ${spec.description}", feedback, step)
+                        }
+                        ConsentDecision.ALLOW_ONCE -> Unit
+                        ConsentDecision.ALLOW_FOR_TASK -> approvedRisksForTask += spec.risk
                     }
                 }
 
