@@ -1,0 +1,69 @@
+package com.novaone.agent.autonomy
+
+import com.novaone.agent.executor.ActionExecutor
+import com.novaone.agent.executor.ActionStatus
+import com.novaone.agent.executor.NovaAction
+import com.novaone.agent.executor.NovaCommand
+import java.util.UUID
+
+/** Real Android actions routed through NOVA's existing verified executor. */
+class AndroidToolPack(private val executor: ActionExecutor) {
+    fun registerInto(registry: ToolRegistry) {
+        registry.register(actionTool("android.launch_app", "Open an installed Android application by its visible launcher label or package name.", ToolRisk.REVERSIBLE, NovaAction.OPEN_APP, mapOf(
+            "label" to "Visible app name, for example YouTube",
+            "package" to "Optional Android package name"
+        )))
+        registry.register(actionTool("android.tap_text", "Tap a visible accessibility control by its exact or partial displayed text.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TAP, mapOf("text" to "Visible control text")))
+        registry.register(actionTool("android.type_text", "Type text into the currently focused field in the foreground app.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TYPE, mapOf("text" to "Text to enter")))
+        registry.register(actionTool("android.scroll_forward", "Scroll the current foreground screen down.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_FORWARD))
+        registry.register(actionTool("android.scroll_backward", "Scroll the current foreground screen up.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_BACKWARD))
+        registry.register(actionTool("android.go_back", "Navigate back in the foreground app.", ToolRisk.REVERSIBLE, NovaAction.GLOBAL_BACK))
+        registry.register(actionTool("android.go_home", "Return to the Android home screen.", ToolRisk.REVERSIBLE, NovaAction.GLOBAL_HOME))
+    }
+
+    private fun actionTool(
+        id: String,
+        description: String,
+        risk: ToolRisk,
+        action: NovaAction,
+        schema: Map<String, String> = emptyMap()
+    ) = object : NovaTool {
+        override val spec = ToolSpec(id, description, risk, schema)
+
+        override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
+            val params = when (action) {
+                NovaAction.OPEN_APP -> buildMap {
+                    arguments["label"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("label", it) }
+                    arguments["package"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("package", it) }
+                }
+                NovaAction.ACCESSIBILITY_TAP, NovaAction.ACCESSIBILITY_TYPE ->
+                    mapOf("text" to arguments["text"].orEmpty())
+                else -> emptyMap()
+            }
+            if (action == NovaAction.OPEN_APP && params.isEmpty()) {
+                return ToolOutcome(false, false, "Provide an app label or package name.")
+            }
+            if (action in setOf(NovaAction.ACCESSIBILITY_TAP, NovaAction.ACCESSIBILITY_TYPE) &&
+                params["text"].isNullOrBlank()) {
+                return ToolOutcome(false, false, "Required text argument is missing.")
+            }
+            val command = NovaCommand(
+                commandId = UUID.randomUUID().toString(),
+                intent = id,
+                action = action,
+                params = params,
+                requiresConfirmation = false
+            )
+            val result = executor.execute(command)
+            val verified = result.status == ActionStatus.VERIFIED_SUCCESS
+            val accepted = result.status == ActionStatus.VERIFIED_SUCCESS || result.status == ActionStatus.UNVERIFIED
+            return ToolOutcome(
+                success = accepted,
+                verified = verified,
+                summary = "${result.code}: ${result.message}",
+                evidence = result.evidence,
+                recoverable = result.recoverable
+            )
+        }
+    }
+}
