@@ -1281,6 +1281,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             NovaAction.OPEN_URL -> Triple("فتح رابط", "غادي نفتح الرابط: ${command.params["url"].orEmpty()}", "open_url")
             NovaAction.OPEN_SYSTEM_PAGE -> Triple("فتح صفحة Android", "غادي نفتح صفحة النظام المطلوبة دون تغيير إعداداتك تلقائياً.", "system_page")
             NovaAction.ACCESSIBILITY_TAP -> Triple("الضغط على عنصر", "غادي نحاول نضغط على العنصر الظاهر: $targetText", "tap")
+            NovaAction.ACCESSIBILITY_TAP_POINT -> Triple("الضغط بإحداثيات الشاشة", "غادي نضغط على الموضع النسبي ${command.params["x"]}, ${command.params["y"]}.", "tap_point")
+            NovaAction.ACCESSIBILITY_SWIPE -> Triple("السحب على الشاشة", "غادي نسحب من ${command.params["start_x"]},${command.params["start_y"]} إلى ${command.params["end_x"]},${command.params["end_y"]}.", "swipe")
             NovaAction.ACCESSIBILITY_TYPE -> Triple("كتابة نص", "غادي نكتب النص فالحقل النشيط فقط:\n$targetText", "type")
             NovaAction.ACCESSIBILITY_SCROLL_FORWARD -> Triple("التمرير للأسفل", "غادي نمرر الشاشة الحالية للأسفل.", "scroll")
             NovaAction.ACCESSIBILITY_SCROLL_BACKWARD -> Triple("التمرير للأعلى", "غادي نمرر الشاشة الحالية للأعلى.", "scroll")
@@ -1295,6 +1297,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val requiresConfirmation = !voiceInitiated ||
             action == NovaAction.OPEN_URL ||
             action == NovaAction.ACCESSIBILITY_TAP ||
+            action == NovaAction.ACCESSIBILITY_TAP_POINT ||
+            action == NovaAction.ACCESSIBILITY_SWIPE ||
             action == NovaAction.ACCESSIBILITY_TYPE ||
             action == NovaAction.GLOBAL_LOCK_SCREEN ||
             action == NovaAction.GLOBAL_POWER_DIALOG
