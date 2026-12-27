@@ -17,7 +17,8 @@ data class ScreenObservation(
     val packageName: String?,
     val capturedAtMillis: Long,
     val screenshotAvailable: Boolean,
-    val elements: List<ScreenTextElement>
+    val elements: List<ScreenTextElement>,
+    val visualDescription: String? = null
 ) {
     fun containsExactText(expected: String, expectedPackage: String? = null): Boolean {
         if (expectedPackage != null && packageName != expectedPackage) return false

@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
 object ScreenVisionEngine {
     suspend fun inspect(
         context: Context,
-        expectedPackage: String? = null
+        expectedPackage: String? = null,
+        visionModel: LocalLlmRuntime? = null
     ): ScreenObservation {
         val appContext = context.applicationContext
         val initialPackage = withContext(Dispatchers.Main.immediate) {
@@ -33,8 +34,12 @@ object ScreenVisionEngine {
         val screenshot = withContext(Dispatchers.IO) {
             AndroidScreenCapture.captureLatest(appContext)
         }
+        var visualDescription: String? = null
         val ocr = if (screenshot != null) {
             try {
+                if (visionModel?.isReady() == true) {
+                    visualDescription = runCatching { visionModel.describeImage(screenshot) }.getOrNull()
+                }
                 recognize(appContext, screenshot)
             } finally {
                 screenshot.delete()
@@ -55,7 +60,8 @@ object ScreenVisionEngine {
                 }.take(450)
             } else {
                 emptyList()
-            }
+            },
+            visualDescription = visualDescription?.takeIf { packageStable }
         )
     }
 

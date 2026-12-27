@@ -97,7 +97,7 @@ class AndroidDeviceTaskRunner(private val context: Context) {
 
             delay(450)
             onProgress("تمت ملاحظة النتيجة. الوكيل يعيد التخطيط انطلاقاً من الشاشة الحالية...")
-            val observation = ScreenVisionEngine.inspect(context, expectedPackage)
+            val observation = ScreenVisionEngine.inspect(context, expectedPackage, model)
             if (expectedPackage != null && observation.packageName != expectedPackage) {
                 return@withContext DeviceTaskResult(
                     completed,
