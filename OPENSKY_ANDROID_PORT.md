@@ -20,7 +20,7 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 | Desktop workflows | `AndroidDeviceTaskRunner`; sequential launch/click/type/scroll/wait/expect steps, cancellation and active-app checks |
 | OpenSky review/guard layer | Initial Android target uniqueness, explicit plan confirmation, active-package checks and no automatic retries; full visual before/after verification still missing |
 | Voice pipeline | Android continuous speech-recognition sessions with explicit mic permission and user-visible start/stop; raw OpenSky 20 ms PCM/live-provider transport remains unported |
-| AI provider catalogue | Local InternVL 3.5 1B multimodal LiteRT-LM runtime; OpenSky remote provider catalogue, encrypted credentials and provider adapters remain unported |
+| AI provider catalogue | Explicit provider selector for on-device, OpenAI, Gemini, OpenRouter, DeepSeek, Vercel AI Gateway, Ollama and custom OpenAI-compatible endpoints; Android Keystore AES-GCM credential storage; OpenAI-compatible and Gemini request adapters |
 | Local vision and screenshot understanding | InternVL 3.5 1B receives screenshot pixels through LiteRT-LM `Content.ImageFile`; Accessibility and OCR remain complementary signals |
 | Workflow learning and persistent templates | Not ported |
 | Desktop update, menu, overlay and headless CLI | Not applicable as-is; Android-native equivalents not yet implemented |
@@ -38,6 +38,11 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 - User-consented MediaProjection foreground service. Captures are saved in app-private cache; no automatic upload.
 - CI workflow for Gradle unit tests and debug APK packaging.
 - Upstream MIT license notice retained.
+
+## Provider, multimodal and voice additions
+
+- Added explicit provider selection and model/base URL fields. Local inference is the default; external providers are opt-in and failures do not silently fall back.
+- API credentials are encrypted with an Android Keystore AES-GCM key. OpenAI-compatible chat-completions and Google Gemini generateContent adapters are implemented. The UI also exposes Ollama and custom compatible endpoints.
 
 ## Multimodal and voice additions
 

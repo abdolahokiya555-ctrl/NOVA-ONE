@@ -20,11 +20,13 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
@@ -216,6 +218,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showSavedWorkflows() }
         }
         statusCard.addView(savedWorkflowsButton)
+        val providerButton = Button(this).apply {
+            text = "إعداد مزوّدي الذكاء الاصطناعي"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 12)
+            setOnClickListener { showProviderSettings() }
+        }
+        statusCard.addView(providerButton)
 
         val agentsTitle = TextView(this).apply {
             text = "الوكلاء المتخصصون"
@@ -397,20 +407,108 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         activityScope.launch {
+            val providerSettings = AiProviderConfigStore.load(this@MainActivity)
+            val useProvider = !isLocalUtility && reply.action == null &&
+                reply.agent != AgentId.DEVICE && providerSettings.provider != AiProvider.ON_DEVICE
             val useModel = !isLocalUtility && reply.action == null &&
-                reply.agent != AgentId.DEVICE && localAi.isReady()
-            agentStatus.text = if (useModel) "NOVA AI • كيعالج الطلب محلياً..." else
-                "${reply.agent.title} • ${reply.agent.subtitle}"
-            val answer = if (useModel) {
-                runCatching { localAi.reply(message, reply.agent) }
+                reply.agent != AgentId.DEVICE && localAi.isReady() && !useProvider
+            agentStatus.text = when {
+                useProvider -> "NOVA AI • كيتصل بالمزوّد المختار..."
+                useModel -> "NOVA AI • كيعالج الطلب محلياً..."
+                else -> "${reply.agent.title} • ${reply.agent.subtitle}"
+            }
+            val answer = when {
+                useProvider -> runCatching { AiProviderClient.reply(this@MainActivity, message) }
+                    .getOrElse { "فشل المزوّد المختار: ${it.message ?: "خطأ غير معروف"}. ما وقع حتى تحويل صامت لمزوّد آخر." }
+                useModel -> runCatching { localAi.reply(message, reply.agent) }
                     .getOrElse { "وقع خطأ أثناء تشغيل النموذج المحلي: ${it.message ?: "خطأ غير معروف"}" }
-            } else {
-                reply.text
+                else -> reply.text
             }
             addMessage(reply.agent.title, answer)
             performLocalAction(reply.action)
             speak(answer)
         }
+    }
+
+
+    private fun showProviderSettings() {
+        val current = AiProviderConfigStore.load(this)
+        val providers = AiProvider.values().toList()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val providerPicker = Spinner(this)
+        providerPicker.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            providers.map { it.label }
+        )
+        providerPicker.setSelection(providers.indexOf(current.provider).coerceAtLeast(0))
+        val baseUrl = EditText(this).apply {
+            hint = "عنوان الخدمة / Base URL"
+            setSingleLine(true)
+            setText(current.baseUrl)
+        }
+        val model = EditText(this).apply {
+            hint = "اسم النموذج"
+            setSingleLine(true)
+            setText(current.model)
+        }
+        val apiKey = EditText(this).apply {
+            hint = "API Key (يتخزن مشفراً)"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(current.apiKey)
+        }
+        providerPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = providers[position]
+                if (baseUrl.text.isNullOrBlank() || providers.indexOf(current.provider) != position) {
+                    baseUrl.setText(selected.baseUrl)
+                }
+                if (model.text.isNullOrBlank() || providers.indexOf(current.provider) != position) {
+                    model.setText(selected.defaultModel)
+                }
+            }
+        }
+        panel.addView(TextView(this).apply { text = "المزوّد"; setTextColor(white) })
+        panel.addView(providerPicker)
+        panel.addView(baseUrl)
+        panel.addView(model)
+        panel.addView(apiKey)
+        panel.addView(TextView(this).apply {
+            text = "الافتراضي محلي. المزوّدات الخارجية لا تعمل إلا بعد اختيارها وإدخال إعداداتها. لا يوجد fallback تلقائي."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, 0)
+        })
+        AlertDialog.Builder(this)
+            .setTitle("اتصالات الذكاء الاصطناعي")
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setNeutralButton("رجوع للمحلي") { _, _ ->
+                AiProviderConfigStore.save(this, AiProviderSettings())
+                addMessage("NOVA • المزوّد", "تم اختيار النموذج المحلي كافتراضي.")
+            }
+            .setPositiveButton("حفظ الإعدادات") { _, _ ->
+                val selected = providers[providerPicker.selectedItemPosition]
+                val settings = AiProviderSettings(
+                    selected,
+                    baseUrl.text.toString(),
+                    model.text.toString(),
+                    apiKey.text.toString()
+                )
+                runCatching { AiProviderConfigStore.save(this, settings) }
+                    .onSuccess {
+                        addMessage("NOVA • المزوّد", "تم حفظ ${selected.label}. مفاتيح الوصول محفوظة مشفرة داخل Android Keystore.")
+                    }
+                    .onFailure {
+                        Toast.makeText(this, it.message ?: "إعداد غير صالح.", Toast.LENGTH_LONG).show()
+                    }
+            }
+            .show()
     }
 
     private fun updateAiControls() {
