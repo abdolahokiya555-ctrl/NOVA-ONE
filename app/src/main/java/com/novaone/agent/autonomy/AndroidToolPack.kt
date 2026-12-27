@@ -9,6 +9,7 @@ import com.novaone.agent.executor.NovaCommand
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.zip.ZipInputStream
 
 /** Real Android actions routed through NOVA's existing verified executor. */
 class AndroidToolPack(private val executor: ActionExecutor, private val context: Context) {
@@ -40,10 +41,30 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
                 val uri = withContext(Dispatchers.IO) {
                     GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)
                 }
-                val verified = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } == true
+                val entries = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(raw).use { zip ->
+                            val names = linkedSetOf<String>()
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                names += entry.name
+                                zip.closeEntry()
+                            }
+                            names
+                        }
+                    }.orEmpty()
                 }
-                if (!verified) return ToolOutcome(false, false, "Godot ZIP was created but could not be reopened for verification.")
+                val requiredEntries = setOf(
+                    "NOVA_Haunted_House/project.godot",
+                    "NOVA_Haunted_House/main.tscn",
+                    "NOVA_Haunted_House/scripts/main.gd",
+                    "NOVA_Haunted_House/README_AR.md"
+                )
+                val verified = entries.containsAll(requiredEntries)
+                if (!verified) return ToolOutcome(
+                    false, false,
+                    "Godot ZIP is missing required project files: ${(requiredEntries - entries).joinToString()}"
+                )
                 return ToolOutcome(
                     success = true,
                     verified = true,
