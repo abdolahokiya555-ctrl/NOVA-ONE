@@ -3,7 +3,7 @@ package com.novaone.agent.autonomy
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 
-enum class ToolRisk { READ_ONLY, REVERSIBLE, PRIVATE_DATA, EXTERNAL_SIDE_EFFECT, DESTRUCTIVE }
+enum class ToolRisk { READ_ONLY, REVERSIBLE, PRIVATE_DATA, EXTERNAL_SIDE_EFFECT, FILE_EXPORT, DESTRUCTIVE }
 
 data class ToolSpec(
     val id: String,
@@ -175,14 +175,17 @@ class AutonomousAgentRuntime(
                 return AgentRunResult(taskId, TaskStatus.NEEDS_ATTENTION, assistantMessage, feedback, step)
             }
 
+            if (cancellation.get()) {
+                checkpoint(TaskStatus.CANCELLED)
+                return AgentRunResult(taskId, TaskStatus.CANCELLED, assistantMessage, feedback, step)
+            }
             if (turn.assistantMessage.isNotBlank()) assistantMessage = turn.assistantMessage
             if (turn.toolCalls.isEmpty()) {
-                val actionRisks = setOf(ToolRisk.REVERSIBLE, ToolRisk.EXTERNAL_SIDE_EFFECT, ToolRisk.DESTRUCTIVE)
-                val lastAction = feedback.lastOrNull { registry.find(it.toolId)?.spec?.risk in actionRisks }
-                val hasRequiredEvidence = !requireToolExecution ||
-                    feedback.any { it.success && registry.find(it.toolId)?.spec?.risk in actionRisks }
-                val finalFeedbackSucceeded = feedback.lastOrNull()?.success != false
-                val hasVerifiedFinalAction = if (!requireToolExecution && lastAction == null) true else lastAction?.verified == true && finalFeedbackSucceeded
+                val lastToolResult = feedback.lastOrNull()
+                val hasRequiredEvidence = !requireToolExecution || feedback.any { it.success && it.verified }
+                val finalFeedbackSucceeded = lastToolResult?.success != false
+                val hasVerifiedFinalAction = if (!requireToolExecution && lastToolResult == null) true
+                    else lastToolResult?.verified == true && finalFeedbackSucceeded
                 val status = if (turn.finished && hasRequiredEvidence && hasVerifiedFinalAction) {
                     TaskStatus.COMPLETED
                 } else TaskStatus.NEEDS_ATTENTION
@@ -190,7 +193,7 @@ class AutonomousAgentRuntime(
                 return AgentRunResult(taskId, status, assistantMessage, feedback, step)
             }
 
-            for (call in turn.toolCalls) {
+            for (call in turn.toolCalls.take(1)) {
                 if (cancellation.get()) break
                 step++
                 if (!seenCallIds.add(call.callId)) {
@@ -211,7 +214,7 @@ class AutonomousAgentRuntime(
                     )
                     continue
                 }
-                if (spec.risk in setOf(ToolRisk.PRIVATE_DATA, ToolRisk.EXTERNAL_SIDE_EFFECT, ToolRisk.DESTRUCTIVE) &&
+                if (spec.risk in setOf(ToolRisk.PRIVATE_DATA, ToolRisk.EXTERNAL_SIDE_EFFECT, ToolRisk.FILE_EXPORT, ToolRisk.DESTRUCTIVE) &&
                     spec.risk !in approvedRisksForTask
                 ) {
                     when (consentGate.approve(spec, call, goal)) {
@@ -234,6 +237,12 @@ class AutonomousAgentRuntime(
                 feedback += ToolFeedback(call.callId, call.toolId, outcome.success, outcome.verified, outcome.summary, outcome.evidence)
                 checkpoint(TaskStatus.RUNNING)
                 if (step >= maxSteps) break
+            }
+            turn.toolCalls.drop(1).forEach { deferred ->
+                feedback += ToolFeedback(
+                    deferred.callId, deferred.toolId, false, false,
+                    "Deferred: NOVA executes one tool per observation cycle; this call was not executed."
+                )
             }
         }
 
