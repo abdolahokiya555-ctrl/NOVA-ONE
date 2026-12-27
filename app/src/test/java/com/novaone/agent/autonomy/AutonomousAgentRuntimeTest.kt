@@ -61,7 +61,7 @@ class AutonomousAgentRuntimeTest {
         val runtime = AutonomousAgentRuntime(
             FakeModel(mutableListOf(ModelTurn("Done", finished = true))),
             ToolRegistry(),
-            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true },
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = ConsentDecision.ALLOW_ONCE },
             FakeStore(),
             requireToolExecution = true
         )
@@ -78,7 +78,7 @@ class AutonomousAgentRuntimeTest {
                 ModelTurn("I think it worked.", finished = true)
             )),
             registry,
-            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true },
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = ConsentDecision.ALLOW_ONCE },
             FakeStore()
         )
         val result = runtime.run("task-unverified", "Tap the control")
@@ -110,7 +110,7 @@ class AutonomousAgentRuntimeTest {
                 ModelTurn("Done", finished = true)
             )),
             registry,
-            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true },
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = ConsentDecision.ALLOW_ONCE },
             FakeStore()
         )
         val result = runtime.run("task-3", "Read data")
