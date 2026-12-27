@@ -41,7 +41,10 @@ object AndroidDeviceBridge {
 
     fun activePackageName(): String? = NovaAccessibilityService.instance?.activePackageName()
 
-    fun visibleTextSnapshot(expectedPackage: String? = null): List<ScreenTextElement> =\n        NovaAccessibilityService.instance?.visibleTextSnapshot(expectedPackage).orEmpty()\n\n    fun hasVisibleExactText(text: String, expectedPackage: String? = null): Boolean =
+    fun visibleTextSnapshot(expectedPackage: String? = null): List<ScreenTextElement> =
+        NovaAccessibilityService.instance?.visibleTextSnapshot(expectedPackage).orEmpty()
+
+    fun hasVisibleExactText(text: String, expectedPackage: String? = null): Boolean =
         NovaAccessibilityService.instance?.hasVisibleExactText(text, expectedPackage) == true
 
     fun clickVisibleText(

@@ -31,7 +31,7 @@ data class ScreenObservation(
             .filter { it.isNotBlank() }
             .distinct()
             .take(maxItems.coerceIn(1, 120))
-            .joinToString("\\n")
+            .joinToString("\n")
 
     companion object {
         internal fun normalize(value: String): String =

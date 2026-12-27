@@ -2,7 +2,6 @@ package com.novaone.agent
 
 import android.content.Context
 import android.provider.Settings
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
