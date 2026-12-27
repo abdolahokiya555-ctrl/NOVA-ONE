@@ -1,6 +1,6 @@
 package com.novaone.agent.autonomy
 
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicBoolean\nimport kotlinx.coroutines.CancellationException
 
 /**
  * A model-driven tool runtime. The model proposes typed tool calls; NOVA validates,
