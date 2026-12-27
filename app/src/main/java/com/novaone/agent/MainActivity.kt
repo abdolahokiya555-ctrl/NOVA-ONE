@@ -23,6 +23,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.OpenableColumns
+import java.io.File
 import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.Gravity
@@ -102,6 +104,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var autonomousModeButton: Button
     private lateinit var stopAutonomousButton: Button
     private lateinit var autonomousProgress: TextView
+    private lateinit var importWorkspaceButton: Button
+    private val workspaceImportRequest = 4104
     private var activeAutonomousCancellation: AtomicBoolean? = null
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -468,6 +472,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(7), dp(5), dp(7), dp(7))
             background = rounded(0xFF172538.toInt(), 12)
         }
+        importWorkspaceButton = Button(this).apply {
+            text = "استيراد ملف للمشروع"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF233B50.toInt(), 12)
+            setOnClickListener {
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivityForResult(picker, workspaceImportRequest)
+            }
+        }
+        composerCard.addView(importWorkspaceButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+        ).apply { bottomMargin = dp(7) })
         composerCard.addView(autonomousProgress, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(7) })
@@ -1445,6 +1466,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val displayName = profilePrefs.getString("name", "الملف الشخصي") ?: "الملف الشخصي"
                 profileButton.text = "🖼 $displayName"
                 Toast.makeText(this, "تم حفظ الصورة الشخصية.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        if (requestCode == workspaceImportRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            activityScope.launch {
+                val imported = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val displayName = contentResolver.query(
+                            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: "import_${System.currentTimeMillis()}.bin"
+                        val safeName = displayName.substringAfterLast('/')
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            .take(100)
+                            .ifBlank { "import_${System.currentTimeMillis()}.bin" }
+                        val folder = File(filesDir, "nova_workspace/imports")
+                        if (!folder.exists() && !folder.mkdirs()) error("Could not create workspace import folder.")
+                        var target = File(folder, safeName)
+                        if (target.exists()) {
+                            val dot = safeName.lastIndexOf('.').takeIf { it > 0 } ?: safeName.length
+                            target = File(folder, safeName.substring(0, dot) + "_${System.currentTimeMillis()}" + safeName.substring(dot))
+                        }
+                        var copied = 0L
+                        contentResolver.openInputStream(uri)?.use { source ->
+                            target.outputStream().use { output ->
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val count = source.read(buffer)
+                                    if (count < 0) break
+                                    copied += count
+                                    if (copied > 100L * 1024L * 1024L) error("Import limit is 100 MB per file.")
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                        } ?: error("Could not open the selected file.")
+                        if (!target.isFile || target.length() != copied) {
+                            target.delete()
+                            error("Imported file failed size verification.")
+                        }
+                        "imports/${target.name} • ${copied} bytes"
+                    }
+                }
+                imported.fold(
+                    onSuccess = {
+                        autonomousProgress.visibility = View.VISIBLE
+                        autonomousProgress.text = "تم استيراد الملف والتحقق منه:\n$it"
+                        Toast.makeText(this@MainActivity, "تم استيراد الملف إلى مساحة NOVA.", Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = {
+                        Toast.makeText(this@MainActivity, "فشل الاستيراد: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+                )
             }
             return
         }
