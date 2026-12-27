@@ -197,6 +197,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { AndroidDeviceBridge.openAccessibilitySettings(this@MainActivity) }
         }
         statusCard.addView(accessibilityButton)
+        val savedWorkflowsButton = Button(this).apply {
+            text = "سير العمل المحفوظ"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 12)
+            setOnClickListener { showSavedWorkflows() }
+        }
+        statusCard.addView(savedWorkflowsButton)
 
         val agentsTitle = TextView(this).apply {
             text = "الوكلاء المتخصصون"
@@ -487,12 +495,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("مراجعة خطة التنفيذ")
             .setMessage("$summary$executionMode\n\nتقدر توقف التنفيذ أثناء العمل.")
             .setNegativeButton("إلغاء", null)
+            .setNeutralButton("حفظ كسير عمل") { _, _ ->
+                promptSaveWorkflow(plan, userGoal)
+            }
             .setPositiveButton("تأكيد وتنفيذ") { _, _ ->
                 executeDeviceTask(plan, userGoal, dynamic)
             }
             .show()
     }
 
+    private fun promptSaveWorkflow(plan: DeviceTaskPlan, userGoal: String) {
+        val nameInput = EditText(this).apply {
+            setSingleLine(true)
+            setText(plan.title)
+            hint = "اسم سير العمل"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("حفظ سير العمل على الهاتف")
+            .setMessage("الخطوات والنصوص التي كتبتها داخل الخطة غادي تتحفظ محلياً على هذا الهاتف فقط.")
+            .setView(nameInput)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ") { _, _ ->
+                val name = nameInput.text.toString()
+                activityScope.launch {
+                    val saved = runCatching { SavedWorkflowStore.save(this@MainActivity, name, userGoal, plan) }
+                        .getOrElse { error ->
+                            Toast.makeText(this@MainActivity, error.message ?: "تعذر حفظ سير العمل.", Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                    addMessage("NOVA • سير العمل", "تحفظ «${saved.name}» محلياً. تقدر تلقاه من زر سير العمل المحفوظ.")
+                    Toast.makeText(this@MainActivity, "تم حفظ سير العمل.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
+    private fun showSavedWorkflows() {
+        activityScope.launch {
+            val workflows = runCatching { SavedWorkflowStore.load(this@MainActivity) }.getOrElse {
+                Toast.makeText(this@MainActivity, "تعذر قراءة سير العمل المحفوظ.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            if (workflows.isEmpty()) {
+                Toast.makeText(this@MainActivity, "مازال ما حفظتي حتى سير عمل.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("سير العمل المحفوظ")
+                .setItems(workflows.map { "${it.name} • ${it.plan.steps.size} خطوات" }.toTypedArray()) { _, index ->
+                    val selected = workflows[index]
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(selected.name)
+                        .setItems(arrayOf("مراجعة وإعادة التشغيل", "حذف")) { _, action ->
+                            if (action == 0) {
+                                confirmDeviceTask(selected.plan, selected.userGoal, localAi.isReady())
+                            } else {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("حذف سير العمل")
+                                    .setMessage("واش متأكد بغيتي تحذف «${selected.name}» من الهاتف؟")
+                                    .setNegativeButton("إلغاء", null)
+                                    .setPositiveButton("حذف") { _, _ ->
+                                        activityScope.launch {
+                                            val removed = SavedWorkflowStore.delete(this@MainActivity, selected.id)
+                                            Toast.makeText(this@MainActivity, if (removed) "تم الحذف." else "سير العمل ما بقاش موجود.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    .show()
+                            }
+                        }
+                        .setNegativeButton("إغلاق", null)
+                        .show()
+                }
+                .setNegativeButton("إغلاق", null)
+                .show()
+        }
+    }
     private fun executeDeviceTask(plan: DeviceTaskPlan, userGoal: String, dynamic: Boolean) {
         if (activeDeviceTaskRunner != null) {
             Toast.makeText(this, "كاينة مهمة أخرى قيد التنفيذ.", Toast.LENGTH_SHORT).show()
