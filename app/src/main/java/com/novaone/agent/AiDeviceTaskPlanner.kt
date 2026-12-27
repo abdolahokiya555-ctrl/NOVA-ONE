@@ -54,6 +54,9 @@ object AiDeviceTaskPlanner {
                 }
                 "type_text" -> {
                     if (value.isBlank() || value.length > 4000) return null
+                    // Typing is allowed only after the reviewed plan explicitly
+                    // selects a visible field in the current app.
+                    if (steps.lastOrNull() !is DeviceTaskStep.ClickText) return null
                     DeviceTaskStep.TypeText(value)
                 }
                 "wait_for_text" -> {
