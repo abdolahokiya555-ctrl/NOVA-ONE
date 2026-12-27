@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean\nimport kotlinx.coroutines.Canc
  * obtains consent when required, executes registered capabilities, and feeds evidence
  * back to the model before it can claim completion.
  */
-enum class ToolRisk { READ_ONLY, REVERSIBLE, EXTERNAL_SIDE_EFFECT, DESTRUCTIVE }
+enum class ToolRisk { READ_ONLY, REVERSIBLE, PRIVATE_DATA, EXTERNAL_SIDE_EFFECT, DESTRUCTIVE }
 
 data class ToolSpec(
     val id: String,
@@ -198,7 +198,7 @@ class AutonomousAgentRuntime(
                     continue
                 }
                 val spec = tool.spec
-                if (spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT || spec.risk == ToolRisk.DESTRUCTIVE) {
+                if (spec.risk == ToolRisk.PRIVATE_DATA || spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT || spec.risk == ToolRisk.DESTRUCTIVE) {
                     if (!consentGate.approve(spec, call, goal)) {
                         checkpoint(TaskStatus.WAITING_FOR_CONSENT)
                         return AgentRunResult(taskId, TaskStatus.WAITING_FOR_CONSENT, "Waiting for user approval: ${spec.description}", feedback, step)
