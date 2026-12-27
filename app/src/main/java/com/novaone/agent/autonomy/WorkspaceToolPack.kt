@@ -1,0 +1,235 @@
+package com.novaone.agent.autonomy
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Real, app-private project workspace. All paths are confined to filesDir/nova_workspace.
+ * User files outside this workspace are never read or modified by these tools.
+ */
+class WorkspaceToolPack(context: Context) {
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "nova_workspace").apply { mkdirs() }
+    private val maxTextBytes = 1_000_000L
+    private val maxEntries = 300
+
+    fun registerInto(registry: ToolRegistry) {
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "workspace.list_files",
+                "List files in NOVA's private project workspace. Use this to inspect project structure before editing.",
+                ToolRisk.READ_ONLY,
+                mapOf("directory" to "Optional relative directory; omit for workspace root")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    val dir = resolve(arguments["directory"].orEmpty().ifBlank { "." })
+                        ?: return@withContext ToolOutcome(false, false, "Invalid workspace directory.")
+                    if (!dir.exists() || !dir.isDirectory) return@withContext ToolOutcome(false, false, "Directory does not exist.")
+                    val items = dir.walkTopDown().filter { it != dir && it.isFile }
+                        .filter { safeInside(it) }.take(maxEntries).map {
+                            it.relativeTo(root).invariantSeparatorsPath + " (" + it.length() + " bytes)"
+                        }.toList()
+                    ToolOutcome(
+                        true, true,
+                        if (items.isEmpty()) "Workspace directory is empty." else "Workspace files listed.",
+                        mapOf("directory" to dir.relativeTo(root).invariantSeparatorsPath, "files" to items.joinToString("\\n"))
+                    )
+                }
+        })
+
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "workspace.read_file",
+                "Read a UTF-8 text file from NOVA's private project workspace. File contents are shared with the configured AI model, so user approval is required.",
+                ToolRisk.PRIVATE_DATA,
+                mapOf("path" to "Workspace-relative file path")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    val file = resolve(arguments["path"].orEmpty())
+                        ?: return@withContext ToolOutcome(false, false, "Invalid workspace file path.")
+                    if (!file.isFile || !safeInside(file)) return@withContext ToolOutcome(false, false, "Workspace file does not exist.")
+                    if (file.length() > maxTextBytes) return@withContext ToolOutcome(false, false, "File is too large for text inspection (1 MB limit).")
+                    val bytes = file.readBytes()
+                    if (bytes.any { it == 0.toByte() }) return@withContext ToolOutcome(false, false, "Binary files cannot be read as text.")
+                    val text = bytes.toString(Charsets.UTF_8)
+                    ToolOutcome(true, true, "Workspace text file read.", mapOf(
+                        "path" to file.relativeTo(root).invariantSeparatorsPath,
+                        "content" to text,
+                        "bytes" to bytes.size.toString()
+                    ))
+                }
+        })
+
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "workspace.create_file",
+                "Create a new UTF-8 text or source-code file inside NOVA's private project workspace. Existing files are never overwritten.",
+                ToolRisk.REVERSIBLE,
+                mapOf("path" to "Workspace-relative path including filename", "content" to "Complete UTF-8 file contents")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    val file = resolve(arguments["path"].orEmpty())
+                        ?: return@withContext ToolOutcome(false, false, "Invalid workspace file path.")
+                    val text = arguments["content"].orEmpty()
+                    if (text.toByteArray(Charsets.UTF_8).size > maxTextBytes) {
+                        return@withContext ToolOutcome(false, false, "Text file exceeds the 1 MB limit.")
+                    }
+                    if (file.exists()) return@withContext ToolOutcome(false, false, "File already exists; use workspace.replace_text for a deliberate edit.")
+                    if (!file.parentFile?.mkdirs().let { it == true || file.parentFile?.isDirectory == true }) {
+                        return@withContext ToolOutcome(false, false, "Could not create the parent directory.")
+                    }
+                    if (!file.createNewFile()) return@withContext ToolOutcome(false, false, "Could not create the file.")
+                    try {
+                        file.writeText(text, Charsets.UTF_8)
+                        val verified = file.isFile && file.readText(Charsets.UTF_8) == text
+                        if (!verified) {
+                            file.delete()
+                            return@withContext ToolOutcome(false, false, "File was written but read-back verification failed.")
+                        }
+                        ToolOutcome(true, true, "New workspace file created and read-back verified.", mapOf(
+                            "path" to file.relativeTo(root).invariantSeparatorsPath,
+                            "bytes" to file.length().toString()
+                        ))
+                    } catch (error: Exception) {
+                        file.delete()
+                        ToolOutcome(false, false, "File creation failed: ${error.message ?: error.javaClass.simpleName}", recoverable = true)
+                    }
+                }
+        })
+
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "workspace.replace_text",
+                "Replace one exact, unique text occurrence in a UTF-8 file inside NOVA's private workspace. The old and new text must be supplied explicitly; user approval is required.",
+                ToolRisk.DESTRUCTIVE,
+                mapOf(
+                    "path" to "Workspace-relative file path",
+                    "expected_text" to "Exact existing text to replace; must occur exactly once",
+                    "replacement_text" to "Replacement text"
+                )
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    val file = resolve(arguments["path"].orEmpty())
+                        ?: return@withContext ToolOutcome(false, false, "Invalid workspace file path.")
+                    if (!file.isFile || !safeInside(file)) return@withContext ToolOutcome(false, false, "Workspace file does not exist.")
+                    if (file.length() > maxTextBytes) return@withContext ToolOutcome(false, false, "File exceeds the 1 MB editing limit.")
+                    val oldText = arguments["expected_text"] ?: return@withContext ToolOutcome(false, false, "expected_text is required.")
+                    val newText = arguments["replacement_text"] ?: return@withContext ToolOutcome(false, false, "replacement_text is required.")
+                    if (oldText.isEmpty()) return@withContext ToolOutcome(false, false, "Empty search text is not allowed.")
+                    val original = file.readText(Charsets.UTF_8)
+                    val first = original.indexOf(oldText)
+                    if (first < 0 || original.indexOf(oldText, first + oldText.length) >= 0) {
+                        return@withContext ToolOutcome(false, false, "Expected text must occur exactly once; no changes were made.")
+                    }
+                    val updated = original.replaceRange(first, first + oldText.length, newText)
+                    if (updated.toByteArray(Charsets.UTF_8).size > maxTextBytes) {
+                        return@withContext ToolOutcome(false, false, "Edited file exceeds the 1 MB limit.")
+                    }
+                    val temp = File(file.parentFile, file.name + ".nova-tmp")
+                    try {
+                        temp.writeText(updated, Charsets.UTF_8)
+                        if (temp.readText(Charsets.UTF_8) != updated || !temp.renameTo(file)) {
+                            temp.delete()
+                            return@withContext ToolOutcome(false, false, "Atomic file replacement failed; original file was preserved.")
+                        }
+                        ToolOutcome(true, true, "Unique text occurrence replaced and verified.", mapOf(
+                            "path" to file.relativeTo(root).invariantSeparatorsPath,
+                            "bytes" to file.length().toString()
+                        ))
+                    } catch (error: Exception) {
+                        temp.delete()
+                        ToolOutcome(false, false, "File edit failed: ${error.message ?: error.javaClass.simpleName}", recoverable = true)
+                    }
+                }
+        })
+
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "workspace.export_zip",
+                "Package the private NOVA workspace or one project subdirectory into a ZIP in Downloads. The exact exported contents are listed for approval before export.",
+                ToolRisk.EXTERNAL_SIDE_EFFECT,
+                mapOf("directory" to "Optional workspace-relative directory to export; omit for all workspace files")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    if (Build.VERSION.SDK_INT < 29) return@withContext ToolOutcome(false, false, "ZIP export to Downloads requires Android 10 or newer.")
+                    val dir = resolve(arguments["directory"].orEmpty().ifBlank { "." })
+                        ?: return@withContext ToolOutcome(false, false, "Invalid export directory.")
+                    if (!dir.isDirectory || !safeInside(dir)) return@withContext ToolOutcome(false, false, "Export directory does not exist.")
+                    val files = dir.walkTopDown().filter { it.isFile && safeInside(it) }.take(maxEntries + 1).toList()
+                    if (files.size > maxEntries) return@withContext ToolOutcome(false, false, "Project exceeds the 300-file export limit.")
+                    if (files.isEmpty()) return@withContext ToolOutcome(false, false, "Nothing to export.")
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "NOVA_Workspace_${System.currentTimeMillis()}.zip")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NOVA-ONE")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val uri = appContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return@withContext ToolOutcome(false, false, "Could not create ZIP in Downloads.")
+                    try {
+                        appContext.contentResolver.openOutputStream(uri)?.use { raw ->
+                            ZipOutputStream(raw).use { zip ->
+                                files.forEach { file ->
+                                    val relative = file.relativeTo(dir).invariantSeparatorsPath
+                                    zip.putNextEntry(ZipEntry(relative))
+                                    file.inputStream().use { it.copyTo(zip) }
+                                    zip.closeEntry()
+                                }
+                            }
+                        } ?: error("Could not open ZIP output stream.")
+                        val names = appContext.contentResolver.openInputStream(uri)?.use { raw ->
+                            ZipInputStream(raw).use { zip ->
+                                buildList {
+                                    while (true) {
+                                        val entry = zip.nextEntry ?: break
+                                        add(entry.name)
+                                        zip.closeEntry()
+                                    }
+                                }
+                            }
+                        }.orEmpty()
+                        val expected = files.map { it.relativeTo(dir).invariantSeparatorsPath }.toSet()
+                        if (!names.toSet().containsAll(expected)) error("ZIP verification found missing project files.")
+                        appContext.contentResolver.update(uri, ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        }, null, null)
+                        ToolOutcome(true, true, "Workspace ZIP exported and all ${expected.size} files verified.", mapOf(
+                            "uri" to uri.toString(),
+                            "files" to expected.joinToString("\\n"),
+                            "count" to expected.size.toString()
+                        ))
+                    } catch (error: Exception) {
+                        appContext.contentResolver.delete(uri, null, null)
+                        ToolOutcome(false, false, "ZIP export failed: ${error.message ?: error.javaClass.simpleName}", recoverable = true)
+                    }
+                }
+        })
+    }
+
+    private fun resolve(rawPath: String): File? {
+        val normalized = rawPath.trim().replace('\\\\', '/')
+        if (normalized.isBlank() || normalized.startsWith("/") || normalized.contains(':')) return null
+        val candidate = runCatching { File(root, normalized).canonicalFile }.getOrNull() ?: return null
+        return candidate.takeIf { safeInside(it) }
+    }
+
+    private fun safeInside(file: File): Boolean {
+        val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return false
+        val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
+        return path == rootPath || path.startsWith(rootPath + File.separator)
+    }
+}
