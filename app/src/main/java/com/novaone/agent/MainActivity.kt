@@ -591,13 +591,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceRecognition() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "هضر مع NOVA")
-        }
-        try { startActivityForResult(intent, speechRequest) }
-        catch (_: Exception) { Toast.makeText(this, "التعرف الصوتي غير متاح على الجهاز.", Toast.LENGTH_LONG).show() }
+        AlertDialog.Builder(this)
+            .setTitle("قبل تشغيل الميكروفون")
+            .setMessage("التعرف الصوتي كيعتمد على خدمة النظام المختارة. ممكن تعالج الصوت خارج الهاتف حسب الخدمة وإعداداتها. NOVA ما كتسجلش الصوت من تلقاء نفسها. واش بغيتي تفتح التعرف الصوتي دابا؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("متابعة") { _, _ ->
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "هضر مع NOVA")
+                }
+                try { startActivityForResult(intent, speechRequest) }
+                catch (_: Exception) { Toast.makeText(this, "التعرف الصوتي غير متاح على الجهاز.", Toast.LENGTH_LONG).show() }
+            }
+            .show()
     }
 
     @Deprecated("Compatibility callback for speech recognizer")
