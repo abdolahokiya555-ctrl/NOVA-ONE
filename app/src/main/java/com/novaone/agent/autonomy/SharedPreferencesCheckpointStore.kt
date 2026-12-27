@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Stores the latest resumable execution evidence locally, never the provider API key. */
+/** Stores the latest execution evidence locally, never the provider API key. */
 class SharedPreferencesCheckpointStore(context: Context) : TaskCheckpointStore {
     private val preferences = context.applicationContext.getSharedPreferences("nova_autonomous_tasks", Context.MODE_PRIVATE)
 
