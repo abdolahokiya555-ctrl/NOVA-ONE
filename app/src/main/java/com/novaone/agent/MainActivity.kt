@@ -509,23 +509,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setText(current.model)
         }
         val apiKey = EditText(this).apply {
-            hint = "API Key (يتخزن مشفراً)"
+            hint = "API Key • كيتخزن مشفراً"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(current.apiKey)
+            setText("")
         }
+        val credentialInfo = TextView(this).apply {
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(3), 0, dp(4))
+        }
+        fun loadProviderFields(selected: AiProvider) {
+            val saved = AiProviderConfigStore.load(this, selected)
+            baseUrl.setText(saved.baseUrl)
+            model.setText(saved.model)
+            apiKey.setText("")
+            apiKey.visibility = if (selected.needsKey) View.VISIBLE else View.GONE
+            credentialInfo.text = when {
+                selected.needsKey && selected.keyEnvironment.isNotBlank() && saved.apiKey.isNotBlank() ->
+                    "OpenSky: ${selected.keyEnvironment} • المفتاح ديال هاد المزوّد محفوظ ومشفّر. خلّي الحقل فارغ باش تحتافظ به."
+                selected.needsKey && selected.keyEnvironment.isNotBlank() ->
+                    "OpenSky: ${selected.keyEnvironment} • دخل المفتاح الحقيقي من حسابك. الاسم أعلاه غير اسم متغير، ماشي قيمة المفتاح."
+                selected == AiProvider.CUSTOM ->
+                    "OpenSky: OPENSKY_CUSTOM_BASE_URL + OPENSKY_CUSTOM_API_KEY"
+                else -> "هاد الاتصال المحلي ما كيحتاجش API Key."
+            }
+        }
+        loadProviderFields(current.provider)
         providerPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val selected = providers[position]
-                if (providers.indexOf(current.provider) != position) {
-                    baseUrl.setText(selected.baseUrl)
-                    model.setText(selected.defaultModel)
-                    apiKey.setText("")
-                } else {
-                    if (baseUrl.text.isNullOrBlank()) baseUrl.setText(selected.baseUrl)
-                    if (model.text.isNullOrBlank()) model.setText(selected.defaultModel)
-                }
+                loadProviderFields(providers[position])
             }
         }
         panel.addView(TextView(this).apply { text = "المزوّد"; setTextColor(white) })
@@ -536,11 +550,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "اكتشاف النماذج المتاحة فعلياً"
             setOnClickListener {
                 val selected = providers[providerPicker.selectedItemPosition]
+                val savedKey = AiProviderConfigStore.load(this@MainActivity, selected).apiKey
                 val candidate = AiProviderSettings(
                     selected,
                     baseUrl.text.toString(),
                     model.text.toString(),
-                    apiKey.text.toString()
+                    apiKey.text.toString().ifBlank { savedKey }
                 )
                 isEnabled = false
                 activityScope.launch {
@@ -564,8 +579,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         panel.addView(discoverModels)
         panel.addView(apiKey)
+        panel.addView(credentialInfo)
         panel.addView(TextView(this).apply {
-            text = "يدعم OpenAI Responses وGoogle Gemini وOpenRouter وDeepSeek وVercel وTrustedRouter وOllama وMonstarX Studio والخادم المخصص. LIVE متاح لمزوّدات Realtime المحددة. ChatGPT/Codex OAuth وميزات سطح المكتب غير المنقولة غير مفعّلة."
+            text = "كتالوج OpenSky: OpenAI Responses/Realtime، Google OpenAI-compatible وGemini Live/Chat، OpenRouter Chat/Realtime، DeepSeek، Vercel، TrustedRouter، Ollama، MonstarX Studio، MiniCPM والخادم المخصص. كل مزوّد عنده نموذج وعنوان مستقل ومفتاحه كيظل محفوظ. ChatGPT/Codex يحتاج OAuth خاص، ماشي API Key، ومازال ما تنقلش."
             textSize = 11f
             setTextColor(muted)
             setPadding(0, dp(8), 0, 0)
