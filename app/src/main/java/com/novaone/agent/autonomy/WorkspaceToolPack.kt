@@ -12,6 +12,22 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal object WorkspacePathPolicy {
+    fun resolve(root: File, rawPath: String): File? {
+        val normalized = rawPath.trim().replace('\\', '/')
+        if (normalized.isBlank() || normalized.startsWith("/") || normalized.contains(':')) return null
+        val rootFile = runCatching { root.canonicalFile }.getOrNull() ?: return null
+        val candidate = runCatching { File(rootFile, normalized).canonicalFile }.getOrNull() ?: return null
+        return candidate.takeIf { isInside(rootFile, it) }
+    }
+
+    fun isInside(root: File, file: File): Boolean {
+        val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return false
+        val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
+        return path == rootPath || path.startsWith(rootPath + File.separator)
+    }
+}
+
 /**
  * Real, app-private project workspace. All paths are confined to filesDir/nova_workspace.
  * User files outside this workspace are never read or modified by these tools.
@@ -269,16 +285,7 @@ class WorkspaceToolPack(context: Context) {
         })
     }
 
-    private fun resolve(rawPath: String): File? {
-        val normalized = rawPath.trim().replace('\\', '/')
-        if (normalized.isBlank() || normalized.startsWith("/") || normalized.contains(':')) return null
-        val candidate = runCatching { File(root, normalized).canonicalFile }.getOrNull() ?: return null
-        return candidate.takeIf { safeInside(it) }
-    }
+    private fun resolve(rawPath: String): File? = WorkspacePathPolicy.resolve(root, rawPath)
 
-    private fun safeInside(file: File): Boolean {
-        val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return false
-        val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
-        return path == rootPath || path.startsWith(rootPath + File.separator)
-    }
+    private fun safeInside(file: File): Boolean = WorkspacePathPolicy.isInside(root, file)
 }
