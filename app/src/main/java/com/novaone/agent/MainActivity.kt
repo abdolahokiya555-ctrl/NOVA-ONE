@@ -651,25 +651,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             val answer = outcome.fold(
                 onSuccess = { result ->
-                    val evidence = result.feedback.joinToString("\\n") { step ->
-                        "• ${step.toolId}: ${step.summary} ${if (step.verified) "✓ متحقق" else "⚠ غير متحقق"}"
+                    val evidence = result.feedback.joinToString("\n") { step ->
+                        "• \${step.toolId}: \${step.summary} \${if (step.verified) "✓ متحقق" else "⚠ غير متحقق"}"
                     }
                     when (result.status) {
                         com.novaone.agent.autonomy.TaskStatus.COMPLETED ->
-                            "اكتملت المهمة بعد تنفيذ أدوات فعلية والتحقق من آخر إجراء.\\n${result.finalMessage}\\n$evidence"
+                            "اكتملت المهمة بعد تنفيذ أدوات فعلية والتحقق من آخر إجراء.\n\${result.finalMessage}\n$evidence"
                         com.novaone.agent.autonomy.TaskStatus.WAITING_FOR_CONSENT ->
-                            "توقفت المهمة حتى تعطي الموافقة المطلوبة.\\n${result.finalMessage}"
+                            "توقفت المهمة في انتظار الموافقة.\n\${result.finalMessage}"
+                        com.novaone.agent.autonomy.TaskStatus.CONSENT_DENIED ->
+                            "رفضت الموافقة، لذلك ما تنفذش الإجراء.\n\${result.finalMessage}"
                         com.novaone.agent.autonomy.TaskStatus.NEEDS_ATTENTION ->
-                            "ما نقدرش نعلن نجاح المهمة: ما تحققش شرط التنفيذ أو التحقق.\\                        com.novaone.agent.autonomy.TaskStatus.CONSENT_DENIED -> "رفضت الموافقة، لذلك ما تنفذش الإجراء.\\n${result.finalMessage}"\nn${result.finalMessage}\\n$evidence"
+                            "ما نقدرش نعلن نجاح المهمة: ما تحققش شرط التنفيذ أو التحقق.\n\${result.finalMessage}\n$evidence"
                         com.novaone.agent.autonomy.TaskStatus.STEP_LIMIT_REACHED ->
-                            "وصل التنفيذ للحد الآمن ديال الخطوات وتوقف باش ما يدخلش فحلقة لا نهائية.\\n$evidence"
+                            "وصل التنفيذ للحد الآمن ديال الخطوات وتوقف باش ما يدخلش فحلقة لا نهائية.\n$evidence"
                         com.novaone.agent.autonomy.TaskStatus.CANCELLED ->
-                            "تلغات المهمة.\\n$evidence"
+                            "تلغات المهمة.\n$evidence"
                         com.novaone.agent.autonomy.TaskStatus.RUNNING ->
                             "المهمة ما زالت قيد التنفيذ."
                     }
                 },
-                onFailure = { "فشل التنفيذ المستقل: ${it.message ?: it.javaClass.simpleName}" }
+                onFailure = { "فشل التنفيذ المستقل: \${it.message ?: it.javaClass.simpleName}" }
             )
             addMessage("NOVA • AUTONOMOUS", answer)
             agentStatus.text = "NOVA AUTONOMOUS • انتهت دورة التنفيذ"
