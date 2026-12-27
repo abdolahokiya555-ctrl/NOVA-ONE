@@ -38,6 +38,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var agentStrip: LinearLayout
     private lateinit var aiStatus: TextView
     private lateinit var aiButton: Button
+    private lateinit var screenCaptureStatus: TextView
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -134,6 +135,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         statusCard.addView(aiStatus)
         statusCard.addView(aiButton)
+
+        screenCaptureStatus = TextView(this).apply {
+            text = "مشاركة الشاشة متوقفة. أي التقاط يتطلب موافقة Android."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(0, dp(9), 0, dp(4))
+        }
+        val screenControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val shareScreen = Button(this).apply {
+            text = "السماح بمشاركة الشاشة"
+            textSize = 11f
+            setTextColor(navy)
+            background = rounded(accent, 12)
+            setOnClickListener { AndroidScreenCapture.requestPermission(this@MainActivity) }
+        }
+        val stopScreen = Button(this).apply {
+            text = "إيقاف"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 12)
+            setOnClickListener {
+                AndroidScreenCapture.stop(this@MainActivity)
+                screenCaptureStatus.text = "مشاركة الشاشة متوقفة."
+            }
+        }
+        val captureScreen = Button(this).apply {
+            text = "لقطة الآن"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 12)
+            setOnClickListener {
+                val image = AndroidScreenCapture.captureLatest(this@MainActivity)
+                screenCaptureStatus.text = if (image != null) {
+                    "تم حفظ لقطة محلية: ${image.name}"
+                } else {
+                    "ما كايناش جلسة مشاركة شاشة نشطة أو تعذر التقاط الإطار."
+                }
+            }
+        }
+        screenControls.addView(shareScreen, LinearLayout.LayoutParams(0, dp(44), 1f))
+        screenControls.addView(captureScreen, LinearLayout.LayoutParams(0, dp(44), 0.72f).apply { marginStart = dp(5) })
+        screenControls.addView(stopScreen, LinearLayout.LayoutParams(0, dp(44), 0.48f).apply { marginStart = dp(5) })
+        statusCard.addView(screenCaptureStatus)
+        statusCard.addView(screenControls)
+        val accessibilityButton = Button(this).apply {
+            text = "إعداد صلاحية التحكم في الشاشة"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF29384D.toInt(), 12)
+            setOnClickListener { AndroidDeviceBridge.openAccessibilitySettings(this@MainActivity) }
+        }
+        statusCard.addView(accessibilityButton)
 
         val agentsTitle = TextView(this).apply {
             text = "الوكلاء المتخصصون"
@@ -484,6 +540,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Compatibility callback for speech recognizer")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AndroidScreenCapture.REQUEST_CODE) {
+            if (resultCode == RESULT_OK && data != null) {
+                AndroidScreenCapture.startFromConsent(this, resultCode, data)
+                screenCaptureStatus.text = "مشاركة الشاشة نشطة بإذن Android. البيانات لا تُرسل تلقائياً."
+                android.os.Handler(mainLooper).postDelayed({
+                    val file = AndroidScreenCapture.captureLatest(this)
+                    if (file != null) addMessage("NOVA", "تم التقاط إطار شاشة وحفظه محلياً داخل مساحة التطبيق.")
+                    else screenCaptureStatus.text = "الجلسة بدأت، لكن التقاط الإطار الأول لم ينجح. جرّب لقطة الآن."
+                }, 1200)
+            } else {
+                screenCaptureStatus.text = "رفضت إذن مشاركة الشاشة. لم يتم التقاط أي صورة."
+            }
+            return
+        }
         if (requestCode == speechRequest && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { input.setText(spoken); sendMessage() }
