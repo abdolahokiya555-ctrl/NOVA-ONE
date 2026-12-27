@@ -128,7 +128,7 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
         registry.register(object : NovaTool {
             override val spec = ToolSpec(
                 "android.observe_screen",
-                "Read visible labels, controls, and their screen bounds from the current app screen. Password and editable-field contents are filtered. Screen data is shared with the configured Gemini model only after explicit user approval.",
+                "Read visible labels, controls, and their screen bounds, and capture a downscaled screenshot of the current app window. Password and editable-field text is filtered from the accessibility tree; the image may still contain sensitive screen content and is shared with Gemini only after explicit user approval.",
                 ToolRisk.PRIVATE_DATA
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
