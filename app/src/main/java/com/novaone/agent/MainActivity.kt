@@ -53,6 +53,12 @@ import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.DefaultActionExecutor
 import com.novaone.agent.executor.NovaCommand
 import com.novaone.agent.executor.NovaAction
+import com.novaone.agent.autonomy.ActivityToolConsentGate
+import com.novaone.agent.autonomy.AndroidToolPack
+import com.novaone.agent.autonomy.AutonomousAgentRuntime
+import com.novaone.agent.autonomy.GeminiToolCallingModel
+import com.novaone.agent.autonomy.SharedPreferencesCheckpointStore
+import com.novaone.agent.autonomy.ToolRegistry
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var videoSearchPanel: VideoSearchPanel
@@ -90,8 +96,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechRequest = 4102
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
-    private var voiceCommandPending = false
-    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var voiceCommandPending = false\n    private var autonomousModeEnabled = false\n    private lateinit var autonomousModeButton: Button\n    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val navy = 0xFF070B16.toInt()
     private val panel = 0xFF121C30.toInt()
@@ -411,6 +416,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         composer.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         composer.addView(mic, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
         composer.addView(send, LinearLayout.LayoutParams(dp(68), dp(48)).apply { marginStart = dp(6) })
+        autonomousModeButton = Button(this).apply {
+            text = "✦ تنفيذ مستقل: متوقف"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener {
+                autonomousModeEnabled = !autonomousModeEnabled
+                text = if (autonomousModeEnabled) "✦ تنفيذ مستقل: مفعّل" else "✦ تنفيذ مستقل: متوقف"
+                setTextColor(if (autonomousModeEnabled) navy else white)
+                background = rounded(if (autonomousModeEnabled) accent else 0xFF315C86.toInt(), 14)
+                agentStatus.text = if (autonomousModeEnabled)
+                    "NOVA AUTONOMOUS • النموذج يخطط ويستعمل أدوات الهاتف مع التحقق"
+                else "Auto • الاختيار التلقائي للوكيل"
+            }
+        }
+        composerCard.addView(autonomousModeButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+        ).apply { bottomMargin = dp(7) })
         composerCard.addView(composer)
         composerCard.addView(TextView(this).apply {
             text = "المحادثات كتتحفظ محلياً على الهاتف."
@@ -525,6 +548,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             return
         }
+        if (autonomousModeEnabled) {
+            runAutonomousGoal(message)
+            return
+        }
         val q = message.lowercase(Locale.ROOT)
         val isTimeRequest = q.contains("الوقت") || q.contains("شحال فالساعة") || q.contains("time")
         val isDateRequest = q.contains("التاريخ") || (q.contains("نهار") && q.contains("اليوم")) || q.contains("date")
@@ -575,6 +602,75 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addMessage(reply.agent.title, answer)
             NovaAccessibilityService.setAvatarState("speaking")
             performLocalAction(reply.command, reply.localTask, voiceInitiated = fromVoice)
+            speak(answer)
+        }
+    }
+
+    private fun runAutonomousGoal(goal: String) {
+        if (!hasInternetConnection()) {
+            addMessage("NOVA", "وضع التنفيذ المستقل محتاج اتصال إنترنت صالح مع Google AI Studio.")
+            return
+        }
+        if (!cloudAi.isConfigured()) {
+            addMessage("NOVA", "فعّل Google AI Studio من إعدادات المحركات أولاً. وضع التنفيذ المستقل ما غاديش يتظاهر بأنه خدام بلا نموذج.")
+            return
+        }
+
+        NovaAccessibilityService.setAvatarState("thinking")
+        agentStatus.text = "NOVA AUTONOMOUS • كيبني خطة التنفيذ..."
+        activityScope.launch {
+            val outcome = runCatching {
+                val modelId = withContext(Dispatchers.IO) {
+                    val selected = cloudAi.selectedModel()
+                    if (selected != "AUTO") selected
+                    else cloudAi.listModels().firstOrNull {
+                        it.id.contains("flash", ignoreCase = true) &&
+                            !it.id.contains("preview", ignoreCase = true) &&
+                            !it.id.contains("experimental", ignoreCase = true)
+                    }?.id ?: cloudAi.listModels().firstOrNull()?.id
+                        ?: error("Google AI Studio ما رجع حتى نموذج صالح.")
+                }
+                val registry = ToolRegistry()
+                val executor = DefaultActionExecutor(
+                    applicationContext,
+                    AccessibilityController(applicationContext)
+                )
+                AndroidToolPack(executor).registerInto(registry)
+                val runtime = AutonomousAgentRuntime(
+                    model = GeminiToolCallingModel(applicationContext, modelId),
+                    registry = registry,
+                    consentGate = ActivityToolConsentGate(this@MainActivity),
+                    checkpoints = SharedPreferencesCheckpointStore(applicationContext),
+                    maxSteps = 10,
+                    requireToolExecution = true
+                )
+                runtime.run(UUID.randomUUID().toString(), goal)
+            }
+            val answer = outcome.fold(
+                onSuccess = { result ->
+                    val evidence = result.feedback.joinToString("\\n") { step ->
+                        "• ${step.toolId}: ${step.summary} ${if (step.verified) "✓ متحقق" else "⚠ غير متحقق"}"
+                    }
+                    when (result.status) {
+                        com.novaone.agent.autonomy.TaskStatus.COMPLETED ->
+                            "اكتملت المهمة بعد تنفيذ أدوات فعلية والتحقق من آخر إجراء.\\n${result.finalMessage}\\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.WAITING_FOR_CONSENT ->
+                            "توقفت المهمة حتى تعطي الموافقة المطلوبة.\\n${result.finalMessage}"
+                        com.novaone.agent.autonomy.TaskStatus.NEEDS_ATTENTION ->
+                            "ما نقدرش نعلن نجاح المهمة: ما تحققش شرط التنفيذ أو التحقق.\\n${result.finalMessage}\\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.STEP_LIMIT_REACHED ->
+                            "وصل التنفيذ للحد الآمن ديال الخطوات وتوقف باش ما يدخلش فحلقة لا نهائية.\\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.CANCELLED ->
+                            "تلغات المهمة.\\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.RUNNING ->
+                            "المهمة ما زالت قيد التنفيذ."
+                    }
+                },
+                onFailure = { "فشل التنفيذ المستقل: ${it.message ?: it.javaClass.simpleName}" }
+            )
+            addMessage("NOVA • AUTONOMOUS", answer)
+            agentStatus.text = "NOVA AUTONOMOUS • انتهت دورة التنفيذ"
+            NovaAccessibilityService.setAvatarState("speaking")
             speak(answer)
         }
     }
