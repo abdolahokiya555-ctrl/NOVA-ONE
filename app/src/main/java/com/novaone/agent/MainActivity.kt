@@ -1,14 +1,20 @@
 package com.novaone.agent
 
 import android.app.Activity
+import android.Manifest
 import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -43,6 +49,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val localAi by lazy { LocalLlmRuntime(applicationContext) }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var continuousListening = false
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var micButton: Button? = null
+    private val speechPermissionRequest = 4103
+    private val speechHandler = Handler(Looper.getMainLooper())
     private val speechRequest = 4102
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
@@ -289,13 +300,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (actionId == EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
             }
         }
-        val mic = Button(this).apply {
+        micButton = Button(this).apply {
             text = "🎙"
             textSize = 17f
             setTextColor(white)
             background = rounded(0xFF29384D.toInt(), 14)
-            contentDescription = "التحدث مع NOVA"
-            setOnClickListener { startVoiceRecognition() }
+            contentDescription = "بدء أو إيقاف الاستماع المستمر"
+            setOnClickListener { toggleContinuousVoice() }
         }
         val send = Button(this).apply {
             text = "إرسال"
@@ -306,7 +317,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { sendMessage() }
         }
         composer.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        composer.addView(mic, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+        composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
         composer.addView(send, LinearLayout.LayoutParams(dp(68), dp(48)).apply { marginStart = dp(6) })
         composerCard.addView(composer)
         composerCard.addView(TextView(this).apply {
@@ -698,6 +709,104 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+
+    private fun toggleContinuousVoice() {
+        if (continuousListening) {
+            stopContinuousVoice()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), speechPermissionRequest)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تشغيل الاستماع المستمر")
+            .setMessage("غادي يبقى الميكروفون خدام ما دام هاد الوضع مفعّل والتطبيق مفتوح. التعرف كيعتمد على خدمة Android وقد تعالج الصوت خارج الهاتف حسب إعداداتها. تقدر توقفه من نفس الزر.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تشغيل") { _, _ ->
+                continuousListening = true
+                micButton?.text = "■"
+                startContinuousRecognition()
+            }
+            .show()
+    }
+
+    private fun startContinuousRecognition() {
+        if (!continuousListening) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            stopContinuousVoice()
+            Toast.makeText(this, "خدمة التعرف الصوتي غير متاحة.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (speechRecognizer == null) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        agentStatus.text = "NOVA VOICE • كيسمع دابا"
+                    }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onError(error: Int) {
+                        if (!continuousListening) return
+                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            stopContinuousVoice()
+                            Toast.makeText(this@MainActivity, "خاص إذن الميكروفون.", Toast.LENGTH_LONG).show()
+                        } else {
+                            speechHandler.postDelayed({ startContinuousRecognition() }, 900)
+                        }
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!spoken.isNullOrBlank()) {
+                            input.setText(spoken)
+                            sendMessage()
+                        }
+                        if (continuousListening) speechHandler.postDelayed({ startContinuousRecognition() }, 350)
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+            }
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        runCatching { speechRecognizer?.startListening(intent) }.onFailure {
+            speechHandler.postDelayed({ startContinuousRecognition() }, 1200)
+        }
+    }
+
+    private fun stopContinuousVoice() {
+        continuousListening = false
+        speechHandler.removeCallbacksAndMessages(null)
+        runCatching { speechRecognizer?.stopListening() }
+        runCatching { speechRecognizer?.cancel() }
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        micButton?.text = "🎙"
+        if (::agentStatus.isInitialized) agentStatus.text = "NOVA • الاستماع متوقف"
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == speechPermissionRequest &&
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            continuousListening = true
+            micButton?.text = "■"
+            startContinuousRecognition()
+        }
+    }
+
     private fun startVoiceRecognition() {
         AlertDialog.Builder(this)
             .setTitle("قبل تشغيل الميكروفون")
@@ -762,6 +871,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         activeDeviceTaskRunner?.cancel()
+        stopContinuousVoice()
         tts?.stop()
         tts?.shutdown()
         if (::aiButton.isInitialized) localAi.close()

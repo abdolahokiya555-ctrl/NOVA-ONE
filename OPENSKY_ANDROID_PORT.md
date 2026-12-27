@@ -19,9 +19,9 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 | Desktop command parsing | `AndroidCommandRouter` and `AndroidTaskPlanner`; Arabic/English deterministic commands |
 | Desktop workflows | `AndroidDeviceTaskRunner`; sequential launch/click/type/scroll/wait/expect steps, cancellation and active-app checks |
 | OpenSky review/guard layer | Initial Android target uniqueness, explicit plan confirmation, active-package checks and no automatic retries; full visual before/after verification still missing |
-| Voice pipeline | Existing NOVA speech recognition and text-to-speech; OpenSky streaming PCM/live-provider pipeline not ported |
-| AI provider catalogue | Existing local Gemma 3 1B LiteRT-LM runtime only; OpenSky provider connectors and settings are not ported |
-| Local vision and screenshot understanding | Not ported |
+| Voice pipeline | Android continuous speech-recognition sessions with explicit mic permission and user-visible start/stop; raw OpenSky 20 ms PCM/live-provider transport remains unported |
+| AI provider catalogue | Local InternVL 3.5 1B multimodal LiteRT-LM runtime; OpenSky remote provider catalogue, encrypted credentials and provider adapters remain unported |
+| Local vision and screenshot understanding | InternVL 3.5 1B receives screenshot pixels through LiteRT-LM `Content.ImageFile`; Accessibility and OCR remain complementary signals |
 | Workflow learning and persistent templates | Not ported |
 | Desktop update, menu, overlay and headless CLI | Not applicable as-is; Android-native equivalents not yet implemented |
 
@@ -38,6 +38,12 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 - User-consented MediaProjection foreground service. Captures are saved in app-private cache; no automatic upload.
 - CI workflow for Gradle unit tests and debug APK packaging.
 - Upstream MIT license notice retained.
+
+## Multimodal and voice additions
+
+- Replaced the text-only Gemma runtime with `litert-community/InternVL3_5-1B` (Apache-2.0, approximately 820 MB) using LiteRT-LM's documented `visionBackend` and `Content.ImageFile` path.
+- The same local model now receives actual screenshot pixels during the Android agent's closed loop, in addition to Accessibility labels and OCR. Images are processed on-device and deleted after analysis.
+- The microphone button now toggles repeated Arabic (Morocco) Android speech-recognition sessions; microphone permission is requested at runtime and the UI discloses that Android's recognition service may process audio externally. This is continuous turn-taking, not OpenSky's raw PCM live audio transport.
 
 ## Current verification
 
