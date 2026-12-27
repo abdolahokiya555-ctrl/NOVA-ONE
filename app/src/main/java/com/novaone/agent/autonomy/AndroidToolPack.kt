@@ -58,6 +58,27 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
         })
         registry.register(actionTool("android.tap_text", "Tap a visible accessibility control by its exact or partial displayed text.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TAP, mapOf("text" to "Visible control text")))
         registry.register(actionTool("android.type_text", "Type text into the currently focused field in the foreground app.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TYPE, mapOf("text" to "Text to enter")))
+        registry.register(actionTool(
+            "android.tap_point",
+            "Tap a visible screen position using normalized x/y coordinates from the latest screen observation. Coordinates range from 0.0 to 1.0. Use only when text-based tapping cannot target the control.",
+            ToolRisk.EXTERNAL_SIDE_EFFECT,
+            NovaAction.ACCESSIBILITY_TAP_POINT,
+            mapOf("x" to "Horizontal screen coordinate from 0.0 to 1.0", "y" to "Vertical screen coordinate from 0.0 to 1.0")
+        ))
+        registry.register(actionTool(
+            "android.swipe",
+            "Perform a short screen swipe or drag using normalized start/end coordinates from the latest screen observation. Duration must be 100-2000 ms. Use for sliders and timeline gestures.",
+            ToolRisk.EXTERNAL_SIDE_EFFECT,
+            NovaAction.ACCESSIBILITY_SWIPE,
+            mapOf(
+                "start_x" to "Start horizontal coordinate from 0.0 to 1.0",
+                "start_y" to "Start vertical coordinate from 0.0 to 1.0",
+                "end_x" to "End horizontal coordinate from 0.0 to 1.0",
+                "end_y" to "End vertical coordinate from 0.0 to 1.0",
+                "duration_ms" to "Gesture duration between 100 and 2000 milliseconds"
+            )
+        ))
+
         registry.register(actionTool("android.scroll_forward", "Scroll the current foreground screen down.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_FORWARD))
         registry.register(actionTool("android.scroll_backward", "Scroll the current foreground screen up.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_BACKWARD))
         registry.register(actionTool("android.go_back", "Navigate back in the foreground app.", ToolRisk.REVERSIBLE, NovaAction.GLOBAL_BACK))
@@ -141,6 +162,16 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
                 }
                 NovaAction.ACCESSIBILITY_TAP, NovaAction.ACCESSIBILITY_TYPE ->
                     mapOf("text" to arguments["text"].orEmpty())
+                NovaAction.ACCESSIBILITY_TAP_POINT -> mapOf(
+                    "x" to arguments["x"].orEmpty(), "y" to arguments["y"].orEmpty()
+                )
+                NovaAction.ACCESSIBILITY_SWIPE -> mapOf(
+                    "start_x" to arguments["start_x"].orEmpty(),
+                    "start_y" to arguments["start_y"].orEmpty(),
+                    "end_x" to arguments["end_x"].orEmpty(),
+                    "end_y" to arguments["end_y"].orEmpty(),
+                    "duration_ms" to arguments["duration_ms"].orEmpty().ifBlank { "450" }
+                )
                 else -> emptyMap()
             }
             if (action == NovaAction.OPEN_URL && params["url"].isNullOrBlank()) {
@@ -152,6 +183,20 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
             if (action in setOf(NovaAction.ACCESSIBILITY_TAP, NovaAction.ACCESSIBILITY_TYPE) &&
                 params["text"].isNullOrBlank()) {
                 return ToolOutcome(false, false, "Required text argument is missing.")
+            }
+            if (action == NovaAction.ACCESSIBILITY_TAP_POINT) {
+                val x = params["x"]?.toFloatOrNull()
+                val y = params["y"]?.toFloatOrNull()
+                if (x == null || y == null || x !in 0f..1f || y !in 0f..1f) {
+                    return ToolOutcome(false, false, "Tap coordinates must be normalized numbers between 0.0 and 1.0.")
+                }
+            }
+            if (action == NovaAction.ACCESSIBILITY_SWIPE) {
+                val coords = listOf("start_x", "start_y", "end_x", "end_y").map { params[it]?.toFloatOrNull() }
+                val duration = params["duration_ms"]?.toLongOrNull()
+                if (coords.any { it == null || it !in 0f..1f } || duration == null || duration !in 100L..2000L) {
+                    return ToolOutcome(false, false, "Swipe coordinates must be between 0.0 and 1.0 and duration between 100 and 2000 ms.")
+                }
             }
             val command = NovaCommand(
                 commandId = UUID.randomUUID().toString(),
