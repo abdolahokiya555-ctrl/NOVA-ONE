@@ -62,6 +62,7 @@ import com.novaone.agent.autonomy.AutonomousAgentRuntime
 import com.novaone.agent.autonomy.GeminiToolCallingModel
 import com.novaone.agent.autonomy.SharedPreferencesCheckpointStore
 import com.novaone.agent.autonomy.ToolRegistry
+import com.novaone.agent.autonomy.WorkspaceToolPack
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var videoSearchPanel: VideoSearchPanel
