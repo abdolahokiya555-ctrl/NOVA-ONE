@@ -269,6 +269,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (message.isEmpty()) return
         input.setText("")
         addMessage("أنت", message)
+
+        val openRequest = AndroidCommandRouter.parseOpenApp(message)
+        if (openRequest != null) {
+            handleOpenAppRequest(openRequest.appName)
+            return
+        }
+
         val q = message.lowercase(Locale.ROOT)
         val isLocalUtility = q.contains("الوقت") || q.contains("شحال فالساعة") ||
             q.contains("time") || q.contains("التاريخ") ||
@@ -378,6 +385,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         aiButton.text = "الذكاء الاصطناعي مفعّل"
         aiButton.isEnabled = false
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun handleOpenAppRequest(appName: String) {
+        val matches = InstalledAppCatalog.find(this, appName)
+        when (matches.size) {
+            0 -> addMessage("NOVA", "ما لقيتش تطبيق مثبت بالاسم «$appName». تأكد من الاسم أو ثبّت التطبيق أولاً.")
+            1 -> confirmAppLaunch(matches.single())
+            else -> AlertDialog.Builder(this)
+                .setTitle("اختار التطبيق الصحيح")
+                .setItems(matches.map { it.label }.toTypedArray()) { _, index ->
+                    confirmAppLaunch(matches[index])
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }
+    }
+
+    private fun confirmAppLaunch(app: InstalledApp) {
+        AlertDialog.Builder(this)
+            .setTitle("تأكيد فتح التطبيق")
+            .setMessage("غادي نفتح «${app.label}» دابا. واش موافق؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("فتح التطبيق") { _, _ ->
+                val started = AndroidDeviceBridge.openApp(this, app.packageName)
+                addMessage(
+                    "NOVA",
+                    if (started) "أرسلت أمر فتح ${app.label} إلى Android."
+                    else "Android ما قدرش يفتح ${app.label}."
+                )
+            }
+            .show()
     }
 
     private fun performLocalAction(action: String?) {
