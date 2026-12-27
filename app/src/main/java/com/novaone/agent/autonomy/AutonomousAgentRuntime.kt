@@ -178,7 +178,8 @@ class AutonomousAgentRuntime(
                 val lastAction = feedback.lastOrNull { registry.find(it.toolId)?.spec?.risk in actionRisks }
                 val hasRequiredEvidence = !requireToolExecution ||
                     feedback.any { it.success && registry.find(it.toolId)?.spec?.risk in actionRisks }
-                val finalFeedbackSucceeded = feedback.lastOrNull()?.success != false\n                val hasVerifiedFinalAction = if (!requireToolExecution && lastAction == null) true else lastAction?.verified == true && finalFeedbackSucceeded
+                val finalFeedbackSucceeded = feedback.lastOrNull()?.success != false
+                val hasVerifiedFinalAction = if (!requireToolExecution && lastAction == null) true else lastAction?.verified == true && finalFeedbackSucceeded
                 val status = if (turn.finished && hasRequiredEvidence && hasVerifiedFinalAction) {
                     TaskStatus.COMPLETED
                 } else TaskStatus.NEEDS_ATTENTION
