@@ -40,11 +40,15 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
                 val uri = withContext(Dispatchers.IO) {
                     GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)
                 }
+                val verified = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } == true
+                }
+                if (!verified) return ToolOutcome(false, false, "Godot ZIP was created but could not be reopened for verification.")
                 return ToolOutcome(
                     success = true,
                     verified = true,
-                    summary = "Godot horror starter ZIP exported to Downloads.",
-                    evidence = mapOf("uri" to uri.toString(), "format" to "Godot 4 project ZIP")
+                    summary = "Godot horror starter ZIP exported and reopened successfully.",
+                    evidence = mapOf("uri" to uri.toString(), "format" to "Godot 4 project ZIP", "reopened" to "true")
                 )
             }
         })
