@@ -1222,7 +1222,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val label = command.params["label"] ?: command.params["package"].orEmpty()
         val targetText = command.params["text"].orEmpty()
         val details = when (action) {
-            NovaAction.OPEN_APP -> Triple("فتح تطبيق", "غادي نحاول نفتح التطبيق: $label ثم نتحقق من package ديالو فالواجهة.", "open_app")\n            NovaAction.OPEN_URL -> Triple("فتح رابط", "غادي نفتح الرابط: ${command.params["url"].orEmpty()}", "open_url")
+            NovaAction.OPEN_APP -> Triple("فتح تطبيق", "غادي نحاول نفتح التطبيق: $label ثم نتحقق من package ديالو فالواجهة.", "open_app")
+            NovaAction.OPEN_URL -> Triple("فتح رابط", "غادي نفتح الرابط: ${command.params["url"].orEmpty()}", "open_url")
             NovaAction.OPEN_SYSTEM_PAGE -> Triple("فتح صفحة Android", "غادي نفتح صفحة النظام المطلوبة دون تغيير إعداداتك تلقائياً.", "system_page")
             NovaAction.ACCESSIBILITY_TAP -> Triple("الضغط على عنصر", "غادي نحاول نضغط على العنصر الظاهر: $targetText", "tap")
             NovaAction.ACCESSIBILITY_TYPE -> Triple("كتابة نص", "غادي نكتب النص فالحقل النشيط فقط:\n$targetText", "type")
@@ -1237,7 +1238,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             NovaAction.GLOBAL_POWER_DIALOG -> Triple("قائمة الطاقة", "غادي نعرض قائمة الطاقة فقط.", "sensitive")
         }
         val requiresConfirmation = !voiceInitiated ||
-            action == NovaAction.OPEN_URL ||\n            action == NovaAction.ACCESSIBILITY_TAP ||
+            action == NovaAction.OPEN_URL ||
+            action == NovaAction.ACCESSIBILITY_TAP ||
             action == NovaAction.ACCESSIBILITY_TYPE ||
             action == NovaAction.GLOBAL_LOCK_SCREEN ||
             action == NovaAction.GLOBAL_POWER_DIALOG
