@@ -57,6 +57,22 @@ class AutonomousAgentRuntimeTest {
         assertTrue(store.saved.any { it.status == TaskStatus.RUNNING })
     }
 
+    @Test fun unverifiedFinalActionCannotBeReportedAsCompleted() = runBlocking {
+        val registry = ToolRegistry()
+        registry.register(FakeTool(ToolSpec("screen.tap", "Tap a control"), ToolOutcome(true, false, "Tap accepted but not verified")))
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(
+                ModelTurn(toolCalls = listOf(ToolCall("tap-1", "screen.tap", emptyMap()))),
+                ModelTurn("I think it worked.", finished = true)
+            )),
+            registry,
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true },
+            FakeStore()
+        )
+        val result = runtime.run("task-unverified", "Tap the control")
+        assertEquals(TaskStatus.NEEDS_ATTENTION, result.status)
+    }
+
     @Test fun externalSideEffectsWaitForExplicitConsent() = runBlocking {
         val registry = ToolRegistry()
         val tool = FakeTool(ToolSpec("mail.send", "Send an email", ToolRisk.EXTERNAL_SIDE_EFFECT), ToolOutcome(true, true, "Sent", mapOf("messageId" to "123")))
