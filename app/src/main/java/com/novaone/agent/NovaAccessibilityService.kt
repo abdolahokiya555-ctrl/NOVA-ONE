@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** User-enabled bridge. Actions are invoked only after the app's confirmation dialog. */
 class NovaAccessibilityService : AccessibilityService() {
@@ -470,7 +471,7 @@ class NovaAccessibilityService : AccessibilityService() {
 
     private suspend fun observeScreenSnapshot(): Map<String, String>? {
         val snapshot = snapshotCurrentScreen() ?: return null
-        val screenshot = captureScreenshotBase64()
+        val screenshot = withTimeoutOrNull(5_000L) { captureScreenshotBase64() }
         return if (screenshot != null) {
             snapshot + mapOf("screenshotBase64" to screenshot, "screenshotMimeType" to "image/jpeg")
         } else {
