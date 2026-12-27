@@ -48,6 +48,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import com.novaone.agent.device.accessibility.AccessibilityController
 import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.DefaultActionExecutor
@@ -99,6 +100,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var voiceCommandPending = false
     private var autonomousModeEnabled = false
     private lateinit var autonomousModeButton: Button
+    private lateinit var stopAutonomousButton: Button
+    private var activeAutonomousCancellation: AtomicBoolean? = null
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val navy = 0xFF070B16.toInt()
@@ -434,7 +437,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else "Auto • الاختيار التلقائي للوكيل"
             }
         }
-        composerCard.addView(autonomousModeButton, LinearLayout.LayoutParams(
+        stopAutonomousButton = Button(this).apply {
+            text = "إيقاف المهمة"
+            textSize = 11f
+            isEnabled = false
+            setTextColor(white)
+            background = rounded(0xFF5B3342.toInt(), 14)
+            setOnClickListener {
+                activeAutonomousCancellation?.set(true)
+                text = "جار الإيقاف..."
+                isEnabled = false
+                agentStatus.text = "NOVA AUTONOMOUS • كيتوقف بعد إنهاء الخطوة الحالية"
+            }
+        }
+        val autonomyControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(autonomousModeButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(7) })
+            addView(stopAutonomousButton, LinearLayout.LayoutParams(dp(104), dp(42)))
+        }
+        composerCard.addView(autonomyControls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
         ).apply { bottomMargin = dp(7) })
         composerCard.addView(composer)
@@ -621,8 +643,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         NovaAccessibilityService.setAvatarState("thinking")
         agentStatus.text = "NOVA AUTONOMOUS • كيبني خطة التنفيذ..."
+        val cancellation = AtomicBoolean(false)
+        activeAutonomousCancellation = cancellation
+        stopAutonomousButton.isEnabled = true
+        stopAutonomousButton.text = "إيقاف المهمة"
         activityScope.launch {
-            val outcome = runCatching {
+            val outcome = try { runCatching {
                 val modelId = withContext(Dispatchers.IO) {
                     val selected = cloudAi.selectedModel()
                     if (selected != "AUTO") selected
@@ -647,7 +673,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     maxSteps = 10,
                     requireToolExecution = true
                 )
-                runtime.run(UUID.randomUUID().toString(), goal)
+                runtime.run(UUID.randomUUID().toString(), goal, cancellation)
+            } } finally {
+                activeAutonomousCancellation = null
+                stopAutonomousButton.isEnabled = false
+                stopAutonomousButton.text = "إيقاف المهمة"
             }
             val answer = outcome.fold(
                 onSuccess = { result ->
@@ -1508,6 +1538,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        activeAutonomousCancellation?.set(true)
         tts?.stop()
         tts?.shutdown()
         runCatching { wakeRecognizer?.destroy() }
