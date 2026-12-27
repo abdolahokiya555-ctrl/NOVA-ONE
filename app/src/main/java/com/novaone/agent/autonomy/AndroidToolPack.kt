@@ -56,7 +56,8 @@ class AndroidToolPack(private val executor: ActionExecutor) {
 
         override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
             val params = when (action) {
-                NovaAction.OPEN_URL -> mapOf("url" to arguments["url"].orEmpty())\n                NovaAction.OPEN_APP -> buildMap {
+                NovaAction.OPEN_URL -> mapOf("url" to arguments["url"].orEmpty())
+                NovaAction.OPEN_APP -> buildMap {
                     arguments["label"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("label", it) }
                     arguments["package"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("package", it) }
                 }
