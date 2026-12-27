@@ -49,6 +49,17 @@ enum class AiProvider(
 
     val selectable: Boolean get() = this != CHATGPT_CODEX
     val isLive: Boolean get() = realtime != RealtimeTransport.NONE
+    /** Exact environment-variable names used by OpenSky 0.9.18. These are names, not credentials. */
+    val keyEnvironment: String get() = when (this) {
+        OPENAI, OPENAI_REALTIME -> "OPENAI_API_KEY"
+        GOOGLE, GEMINI, GEMINI_CHAT -> "GEMINI_API_KEY"
+        VERCEL -> "AI_GATEWAY_API_KEY"
+        DEEPSEEK -> "DEEPSEEK_API_KEY"
+        OPENROUTER, OPENROUTER_REALTIME -> "OPENROUTER_API_KEY"
+        TRUSTEDROUTER -> "TRUSTEDROUTER_API_KEY"
+        CUSTOM -> "OPENSKY_CUSTOM_API_KEY"
+        else -> ""
+    }
     companion object {
         fun fromId(id: String): AiProvider = entries.firstOrNull { it.id == id } ?: ON_DEVICE
         fun selectableProviders(): List<AiProvider> = entries.filter { it.selectable }
@@ -67,19 +78,25 @@ object AiProviderConfigStore {
     private const val PREFS = "nova_ai_provider"
     private const val ALIAS = "nova_provider_key_v1"
 
-    fun load(context: Context): AiProviderSettings {
+    fun load(context: Context, requestedProvider: AiProvider? = null): AiProviderSettings {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val provider = AiProvider.fromId(p.getString("provider", AiProvider.ON_DEVICE.id).orEmpty())
+        val storedProvider = AiProvider.fromId(p.getString("provider", AiProvider.ON_DEVICE.id).orEmpty())
+        val provider = requestedProvider ?: storedProvider
         val slot = credentialSlot(provider)
-        val legacyProvider = credentialFamily(AiProvider.fromId(p.getString("provider", AiProvider.ON_DEVICE.id).orEmpty()))
+        val legacyProvider = credentialFamily(storedProvider)
         val encrypted = p.getString(slot, "").orEmpty().ifBlank {
             if (legacyProvider == credentialFamily(provider)) p.getString("secret", "").orEmpty() else ""
         }
         val secret = if (encrypted.isBlank()) "" else runCatching { decrypt(encrypted) }.getOrDefault("")
+        val sameLegacyProfile = storedProvider == provider
         return AiProviderSettings(
             provider,
-            p.getString("base_url", provider.baseUrl).orEmpty(),
-            p.getString("model", provider.defaultModel).orEmpty(),
+            p.getString("base_url_${provider.id}", "").orEmpty().ifBlank {
+                if (sameLegacyProfile) p.getString("base_url", provider.baseUrl).orEmpty() else provider.baseUrl
+            },
+            p.getString("model_${provider.id}", "").orEmpty().ifBlank {
+                if (sameLegacyProfile) p.getString("model", provider.defaultModel).orEmpty() else provider.defaultModel
+            },
             secret
         )
     }
@@ -109,6 +126,8 @@ object AiProviderConfigStore {
             .putString("provider", provider.id)
             .putString("base_url", base)
             .putString("model", settings.model.trim())
+            .putString("base_url_${provider.id}", base)
+            .putString("model_${provider.id}", settings.model.trim())
             .putString(slot, secret)
             .putString("secret", secret)
             .apply()
@@ -221,6 +240,9 @@ object AiProviderClient {
         val provider = settings.provider
         require(provider.selectable) { "تسجيل الدخول إلى ChatGPT/Codex عبر OAuth غير متاح في هذا المنفذ." }
         if (provider == AiProvider.ON_DEVICE) return@withContext listOf("InternVL3_5-1B • محلي")
+        val effectiveSettings = if (settings.apiKey.isBlank()) {
+            settings.copy(apiKey = AiProviderConfigStore.load(context, provider).apiKey)
+        } else settings
         val root = settings.baseUrl.ifBlank { provider.baseUrl }.trimEnd('/')
         val endpoint = when {
             provider == AiProvider.MINICPM -> "$root/health"
@@ -228,7 +250,7 @@ object AiProviderClient {
             provider == AiProvider.GEMINI || provider == AiProvider.GEMINI_CHAT -> "$root/models"
             else -> if (root.endsWith("/models")) root else "$root/models"
         }
-        val json = requestJson(endpoint, settings, null, 8000)
+        val json = requestJson(endpoint, effectiveSettings, null, 8000)
         when {
             provider == AiProvider.GEMINI || provider == AiProvider.GEMINI_CHAT -> {
                 val wantedMethod = if (provider == AiProvider.GEMINI) "bidiGenerateContent" else "generateContent"
@@ -252,7 +274,7 @@ object AiProviderClient {
                 // OpenSky's local agent needs image understanding, not merely a model tag.
                 localNames.filter { modelId ->
                     runCatching {
-                        val info = requestJson("$root/api/show", settings, JSONObject().put("model", modelId), 8000)
+                        val info = requestJson("$root/api/show", effectiveSettings, JSONObject().put("model", modelId), 8000)
                         !info.has("remote_host") && !info.has("remote_model") &&
                             hasValue(info.optJSONArray("capabilities"), "vision")
                     }.getOrDefault(false)
