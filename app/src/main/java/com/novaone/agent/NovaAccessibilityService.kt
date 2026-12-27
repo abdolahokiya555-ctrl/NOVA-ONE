@@ -2,12 +2,108 @@ package com.novaone.agent
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
+/**
+ * User-authorized Android UI bridge.
+ *
+ * The service is inert until the device owner enables it in Android Settings.
+ * Every mutating operation also requires an explicit userConfirmed=true signal
+ * from a visible NOVA-ONE interaction. There is no background command listener.
+ */
 class NovaAccessibilityService : AccessibilityService() {
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Deliberately passive in this starter build: no taps, typing, or navigation
-        // occur without a separately designed, visible, user-confirmed command flow.
+        // Events are intentionally not forwarded to a cloud service or model.
+        // The Android bridge inspects the active window only when a user action
+        // explicitly requests it.
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    internal fun clickExactVisibleText(text: String, userConfirmed: Boolean): ActionResult {
+        if (!userConfirmed) return ActionResult.DENIED_NOT_CONFIRMED
+        if (text.isBlank() || text.length > 160) return ActionResult.INVALID_TARGET
+
+        val root = rootInActiveWindow ?: return ActionResult.NO_ACTIVE_WINDOW
+        val matches = root.findAccessibilityNodeInfosByText(text)
+            .orEmpty()
+            .filter { it.isVisibleToUser && it.text?.toString()?.trim() == text.trim() }
+
+        if (matches.size != 1) return ActionResult.AMBIGUOUS_TARGET
+
+        var target: AccessibilityNodeInfo? = matches.single()
+        repeat(8) {
+            val node = target ?: return@repeat
+            if (node.isClickable) {
+                return if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    ActionResult.SUCCESS
+                } else {
+                    ActionResult.ACTION_REJECTED
+                }
+            }
+            target = node.parent
+        }
+        return ActionResult.NOT_CLICKABLE
+    }
+
+    internal fun setFocusedText(value: String, userConfirmed: Boolean): ActionResult {
+        if (!userConfirmed) return ActionResult.DENIED_NOT_CONFIRMED
+        if (value.length > 4000) return ActionResult.INVALID_TARGET
+
+        val root = rootInActiveWindow ?: return ActionResult.NO_ACTIVE_WINDOW
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return ActionResult.NO_FOCUSED_FIELD
+        if (!focused.isEditable || focused.isPassword) return ActionResult.FIELD_NOT_ALLOWED
+
+        val args = android.os.Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                value
+            )
+        }
+        return if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            ActionResult.SUCCESS
+        } else {
+            ActionResult.ACTION_REJECTED
+        }
+    }
+
+    internal fun scrollForward(userConfirmed: Boolean): ActionResult {
+        if (!userConfirmed) return ActionResult.DENIED_NOT_CONFIRMED
+        val root = rootInActiveWindow ?: return ActionResult.NO_ACTIVE_WINDOW
+        return if (root.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+            ActionResult.SUCCESS
+        } else {
+            ActionResult.ACTION_REJECTED
+        }
+    }
+
+    enum class ActionResult {
+        SUCCESS,
+        DENIED_NOT_CONFIRMED,
+        INVALID_TARGET,
+        NO_ACTIVE_WINDOW,
+        AMBIGUOUS_TARGET,
+        NOT_CLICKABLE,
+        NO_FOCUSED_FIELD,
+        FIELD_NOT_ALLOWED,
+        ACTION_REJECTED
+    }
+
+    companion object {
+        @Volatile
+        internal var instance: NovaAccessibilityService? = null
+            private set
+    }
 }
