@@ -5,12 +5,16 @@ import android.provider.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 sealed class DeviceTaskStep {
     data class LaunchApp(val packageName: String, val label: String) : DeviceTaskStep()
     data class ClickText(val exactText: String) : DeviceTaskStep()
     data class TypeText(val text: String) : DeviceTaskStep()
+    data class WaitForText(val exactText: String) : DeviceTaskStep()
+    data class ExpectText(val exactText: String) : DeviceTaskStep()
+    object WaitBriefly : DeviceTaskStep()
     object ScrollForward : DeviceTaskStep()
     object OpenWifiSettings : DeviceTaskStep()
     object OpenBluetoothSettings : DeviceTaskStep()
@@ -44,17 +48,36 @@ class AndroidDeviceTaskRunner(private val context: Context) {
     suspend fun execute(plan: DeviceTaskPlan): DeviceTaskResult = withContext(Dispatchers.Main) {
         cancelled = false
         var completed = 0
+        var expectedPackage: String? = null
         for ((index, step) in plan.steps.withIndex()) {
             if (cancelled) return@withContext DeviceTaskResult(completed, plan.steps.size, index, "توقف التنفيذ بطلب المستخدم.")
             val result = when (step) {
                 is DeviceTaskStep.LaunchApp -> {
+                    expectedPackage = step.packageName
                     if (AndroidDeviceBridge.openApp(context, step.packageName)) "تم إرسال أمر فتح ${step.label}."
                     else "تعذر فتح ${step.label}."
                 }
                 is DeviceTaskStep.ClickText ->
-                    AndroidDeviceBridge.clickVisibleText(step.exactText, true).name
+                    AndroidDeviceBridge.clickVisibleText(step.exactText, true, expectedPackage).name
                 is DeviceTaskStep.TypeText ->
-                    AndroidDeviceBridge.typeIntoFocusedField(step.text, true).name
+                    AndroidDeviceBridge.typeIntoFocusedField(step.text, true, expectedPackage).name
+                is DeviceTaskStep.WaitForText -> {
+                    val found = withTimeoutOrNull(8_000) {
+                        while (!AndroidDeviceBridge.hasVisibleExactText(step.exactText, expectedPackage)) {
+                            if (cancelled) return@withTimeoutOrNull false
+                            delay(250)
+                        }
+                        true
+                    } ?: false
+                    if (found) "SUCCESS" else "تعذر العثور على النص المطلوب خلال 8 ثوانٍ."
+                }
+                is DeviceTaskStep.ExpectText ->
+                    if (AndroidDeviceBridge.hasVisibleExactText(step.exactText, expectedPackage)) "SUCCESS"
+                    else "النص المتوقع غير ظاهر: ${step.exactText}"
+                DeviceTaskStep.WaitBriefly -> {
+                    delay(800)
+                    "SUCCESS"
+                }
                 DeviceTaskStep.ScrollForward ->
                     AndroidDeviceBridge.scrollForward(true).name
                 DeviceTaskStep.OpenWifiSettings -> {
@@ -70,7 +93,7 @@ class AndroidDeviceTaskRunner(private val context: Context) {
                     "تم فتح الإعدادات."
                 }
             }
-            if (result !in listOf("SUCCESS") && step !is DeviceTaskStep.LaunchApp &&
+            if (result != "SUCCESS" && step !is DeviceTaskStep.LaunchApp &&
                 step !is DeviceTaskStep.OpenWifiSettings && step !is DeviceTaskStep.OpenBluetoothSettings &&
                 step !is DeviceTaskStep.OpenSystemSettings) {
                 return@withContext DeviceTaskResult(completed, plan.steps.size, index, "توقف عند الخطوة ${index + 1}: $result")
