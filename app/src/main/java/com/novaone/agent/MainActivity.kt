@@ -96,7 +96,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechRequest = 4102
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
-    private var voiceCommandPending = false\n    private var autonomousModeEnabled = false\n    private lateinit var autonomousModeButton: Button\n    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var voiceCommandPending = false
+    private var autonomousModeEnabled = false
+    private lateinit var autonomousModeButton: Button
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val navy = 0xFF070B16.toInt()
     private val panel = 0xFF121C30.toInt()
