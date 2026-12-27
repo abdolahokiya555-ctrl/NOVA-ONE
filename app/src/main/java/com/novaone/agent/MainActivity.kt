@@ -692,7 +692,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             autonomousProgress.text = "المهمة: ${checkpoint.status.name} • الخطوة ${checkpoint.step}/32" +
                                 if (latest.isBlank()) "\nبانتظار أول إجراء..." else "\n$latest"
-                            agentStatus.text = "NOVA AUTONOMOUS • ${checkpoint.status.name} • ${checkpoint.step}/10"
+                            agentStatus.text = "NOVA AUTONOMOUS • ${checkpoint.status.name} • ${checkpoint.step}/32"
                         }
                     },
                     maxSteps = 32,
