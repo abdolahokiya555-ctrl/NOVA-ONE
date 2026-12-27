@@ -1,12 +1,8 @@
 package com.novaone.agent.autonomy
 
-import java.util.concurrent.atomic.AtomicBoolean\nimport kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 
-/**
- * A model-driven tool runtime. The model proposes typed tool calls; NOVA validates,
- * obtains consent when required, executes registered capabilities, and feeds evidence
- * back to the model before it can claim completion.
- */
 enum class ToolRisk { READ_ONLY, REVERSIBLE, PRIVATE_DATA, EXTERNAL_SIDE_EFFECT, DESTRUCTIVE }
 
 data class ToolSpec(
@@ -21,15 +17,8 @@ data class ToolSpec(
     }
 }
 
-data class ToolCall(
-    val callId: String,
-    val toolId: String,
-    val arguments: Map<String, String>
-) {
-    init {
-        require(callId.isNotBlank())
-        require(toolId.isNotBlank())
-    }
+data class ToolCall(val callId: String, val toolId: String, val arguments: Map<String, String>) {
+    init { require(callId.isNotBlank()); require(toolId.isNotBlank()) }
 }
 
 data class ToolOutcome(
@@ -70,9 +59,7 @@ class ToolRegistry {
     }
 
     @Synchronized
-    fun replace(tool: NovaTool) {
-        tools[tool.spec.id] = tool
-    }
+    fun replace(tool: NovaTool) { tools[tool.spec.id] = tool }
 
     @Synchronized
     fun unregister(id: String): Boolean = tools.remove(id) != null
@@ -128,7 +115,10 @@ data class TaskCheckpoint(
     val updatedAtMillis: Long
 )
 
-enum class TaskStatus { RUNNING, WAITING_FOR_CONSENT, COMPLETED, NEEDS_ATTENTION, CANCELLED, STEP_LIMIT_REACHED }
+enum class TaskStatus {
+    RUNNING, WAITING_FOR_CONSENT, CONSENT_DENIED, COMPLETED,
+    NEEDS_ATTENTION, CANCELLED, STEP_LIMIT_REACHED
+}
 
 data class AgentRunResult(
     val taskId: String,
@@ -143,7 +133,8 @@ class AutonomousAgentRuntime(
     private val registry: ToolRegistry,
     private val consentGate: ToolConsentGate,
     private val checkpoints: TaskCheckpointStore,
-    private val maxSteps: Int = 12
+    private val maxSteps: Int = 12,
+    private val requireToolExecution: Boolean = true
 ) {
     init { require(maxSteps in 1..64) }
 
@@ -173,6 +164,8 @@ class AutonomousAgentRuntime(
                     AgentTurnContext(taskId, goal, step, feedback.toList(), assistantMessage),
                     registry.specifications()
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 assistantMessage = "Model planning failed: ${error.message ?: error.javaClass.simpleName}"
                 checkpoint(TaskStatus.NEEDS_ATTENTION)
@@ -181,7 +174,12 @@ class AutonomousAgentRuntime(
 
             if (turn.assistantMessage.isNotBlank()) assistantMessage = turn.assistantMessage
             if (turn.toolCalls.isEmpty()) {
-                val hasUnverifiedExecution = feedback.isNotEmpty() && !feedback.last().verified\n                val hasRequiredEvidence = !requireToolExecution || feedback.isNotEmpty()\n                val status = if (turn.finished && hasRequiredEvidence && (!hasUnverifiedExecution || feedback.isEmpty())) TaskStatus.COMPLETED else TaskStatus.NEEDS_ATTENTION
+                val hasUnverifiedExecution = feedback.isNotEmpty() && !feedback.last().verified
+                val hasRequiredEvidence = !requireToolExecution || feedback.isNotEmpty()
+                val status = if (
+                    turn.finished && hasRequiredEvidence &&
+                    (!hasUnverifiedExecution || feedback.isEmpty())
+                ) TaskStatus.COMPLETED else TaskStatus.NEEDS_ATTENTION
                 checkpoint(status)
                 return AgentRunResult(taskId, status, assistantMessage, feedback, step)
             }
@@ -198,15 +196,21 @@ class AutonomousAgentRuntime(
                     continue
                 }
                 val spec = tool.spec
-                if (spec.risk == ToolRisk.PRIVATE_DATA || spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT || spec.risk == ToolRisk.DESTRUCTIVE) {
-                    if (!consentGate.approve(spec, call, goal)) {
-                        checkpoint(TaskStatus.WAITING_FOR_CONSENT)
-                        return AgentRunResult(taskId, TaskStatus.WAITING_FOR_CONSENT, "Waiting for user approval: ${spec.description}", feedback, step)
+                if (spec.risk == ToolRisk.PRIVATE_DATA ||
+                    spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT ||
+                    spec.risk == ToolRisk.DESTRUCTIVE
+                ) {
+                    val approved = consentGate.approve(spec, call, goal)
+                    if (!approved) {
+                        checkpoint(TaskStatus.CONSENT_DENIED)
+                        return AgentRunResult(taskId, TaskStatus.CONSENT_DENIED, "User declined: ${spec.description}", feedback, step)
                     }
                 }
 
                 val outcome = try {
                     tool.execute(call.arguments, ToolExecutionContext(taskId, goal, step, cancellation))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     ToolOutcome(false, false, error.message ?: error.javaClass.simpleName, recoverable = true)
                 }
