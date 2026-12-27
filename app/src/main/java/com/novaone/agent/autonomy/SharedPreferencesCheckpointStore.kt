@@ -26,7 +26,9 @@ class SharedPreferencesCheckpointStore(
                         put("success", item.success)
                         put("verified", item.verified)
                         put("summary", item.summary)
-                        put("evidence", JSONObject(item.evidence))
+                        put("evidence", JSONObject(item.evidence.filterKeys { key ->
+                            key !in setOf("content", "visibleControls", "screenshotBase64", "rawText")
+                        }))
                     })
                 }
             })
