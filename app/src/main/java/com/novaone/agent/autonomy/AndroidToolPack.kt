@@ -42,7 +42,7 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
                     GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)
                 }
                 val entries = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { raw ->
+                    this@AndroidToolPack.context.contentResolver.openInputStream(uri)?.use { raw ->
                         ZipInputStream(raw).use { zip ->
                             val names = linkedSetOf<String>()
                             while (true) {
