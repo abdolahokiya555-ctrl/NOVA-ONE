@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -193,6 +194,49 @@ class WorkspaceToolPack(context: Context) {
 
         registry.register(object : NovaTool {
             override val spec = ToolSpec(
+                "workspace.copy_file",
+                "Copy a user-imported or existing workspace asset into a project folder without modifying the source. Supports binary assets up to 100 MB; the destination must not already exist.",
+                ToolRisk.REVERSIBLE,
+                mapOf("source" to "Existing workspace-relative source file", "destination" to "New workspace-relative destination path")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    val source = resolve(arguments["source"].orEmpty())
+                        ?: return@withContext ToolOutcome(false, false, "Invalid source path.")
+                    val destination = resolve(arguments["destination"].orEmpty())
+                        ?: return@withContext ToolOutcome(false, false, "Invalid destination path.")
+                    if (!source.isFile || !safeInside(source)) return@withContext ToolOutcome(false, false, "Source file does not exist.")
+                    if (destination.exists()) return@withContext ToolOutcome(false, false, "Destination already exists; no file was overwritten.")
+                    if (source.length() > 100L * 1024L * 1024L) return@withContext ToolOutcome(false, false, "Binary asset copy limit is 100 MB.")
+                    if (!destination.parentFile?.mkdirs().let { it == true || destination.parentFile?.isDirectory == true }) {
+                        return@withContext ToolOutcome(false, false, "Could not create destination folder.")
+                    }
+                    try {
+                        source.inputStream().use { input ->
+                            destination.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                        }
+                        val sourceHash = sha256(source)
+                        val destinationHash = sha256(destination)
+                        val verified = source.length() == destination.length() && sourceHash == destinationHash
+                        if (!verified) {
+                            destination.delete()
+                            return@withContext ToolOutcome(false, false, "Copied asset failed SHA-256 verification.")
+                        }
+                        ToolOutcome(true, true, "Asset copied and SHA-256 verified.", mapOf(
+                            "source" to source.relativeTo(root).invariantSeparatorsPath,
+                            "destination" to destination.relativeTo(root).invariantSeparatorsPath,
+                            "bytes" to destination.length().toString(),
+                            "sha256" to destinationHash
+                        ))
+                    } catch (error: Exception) {
+                        destination.delete()
+                        ToolOutcome(false, false, "Asset copy failed: ${error.message ?: error.javaClass.simpleName}", recoverable = true)
+                    }
+                }
+        })
+
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
                 "godot.validate_project",
                 "Statically validate a Godot 4 project in the private workspace: project.godot, configured main scene, and every res:// reference in that scene. This does not claim the Godot engine has imported or run the project.",
                 ToolRisk.READ_ONLY,
@@ -302,6 +346,19 @@ class WorkspaceToolPack(context: Context) {
                     }
                 }
         })
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun resolve(rawPath: String): File? = WorkspacePathPolicy.resolve(root, rawPath)
