@@ -237,6 +237,8 @@ class DefaultActionExecutor(
     private suspend fun accessibilityAction(command: NovaCommand, action: AccessibilityCommand): ActionResult {
         val valid = when (action) {
             is AccessibilityCommand.TapText -> action.text.isNotBlank()
+            is AccessibilityCommand.TapPoint -> action.x in 0f..1f && action.y in 0f..1f
+            is AccessibilityCommand.Swipe -> listOf(action.startX, action.startY, action.endX, action.endY).all { it in 0f..1f } && action.durationMs in 100L..2000L
             is AccessibilityCommand.SetFocusedText -> action.text.isNotEmpty()
             is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction -> true
         }
