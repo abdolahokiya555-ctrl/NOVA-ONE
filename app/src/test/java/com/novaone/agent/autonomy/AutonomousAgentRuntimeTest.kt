@@ -115,10 +115,8 @@ class AutonomousAgentRuntimeTest {
         var approvalCount = 0
         val runtime = AutonomousAgentRuntime(
             FakeModel(mutableListOf(
-                ModelTurn(toolCalls = listOf(
-                    ToolCall("tap-1", "android.tap_first", emptyMap()),
-                    ToolCall("tap-2", "android.tap_second", emptyMap())
-                )),
+                ModelTurn(toolCalls = listOf(ToolCall("tap-1", "android.tap_first", emptyMap()))),
+                ModelTurn(toolCalls = listOf(ToolCall("tap-2", "android.tap_second", emptyMap()))),
                 ModelTurn("Both controls were verified.", finished = true)
             )),
             registry,
@@ -137,13 +135,69 @@ class AutonomousAgentRuntimeTest {
         assertEquals(1, second.executions)
     }
 
+    @Test fun verifiedReadOnlyTaskCanComplete() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(
+            ToolSpec("workspace.list_files", "List project files", ToolRisk.READ_ONLY),
+            ToolOutcome(true, true, "Files listed", mapOf("files" to "project.godot"))
+        )
+        registry.register(tool)
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(
+                ModelTurn(toolCalls = listOf(ToolCall("list-1", "workspace.list_files", emptyMap()))),
+                ModelTurn("The project file is present.", finished = true)
+            )),
+            registry,
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = ConsentDecision.ALLOW_ONCE },
+            FakeStore()
+        )
+        val result = runtime.run("task-read-only", "Inspect the project files")
+        assertEquals(TaskStatus.COMPLETED, result.status)
+        assertTrue(result.feedback.single().verified)
+    }
+
+    @Test fun fileExportRequiresItsOwnMissionApprovalScope() = runBlocking {
+        val registry = ToolRegistry()
+        val ui = FakeTool(
+            ToolSpec("android.tap", "Tap a UI control", ToolRisk.EXTERNAL_SIDE_EFFECT),
+            ToolOutcome(true, true, "Tap verified", mapOf("state" to "changed"))
+        )
+        val export = FakeTool(
+            ToolSpec("workspace.export", "Export project ZIP", ToolRisk.FILE_EXPORT),
+            ToolOutcome(true, true, "ZIP verified", mapOf("uri" to "content://downloads/item"))
+        )
+        registry.register(ui)
+        registry.register(export)
+        var approvalCount = 0
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(
+                ModelTurn(toolCalls = listOf(ToolCall("ui-1", "android.tap", emptyMap()))),
+                ModelTurn(toolCalls = listOf(ToolCall("zip-1", "workspace.export", emptyMap()))),
+                ModelTurn("UI and export completed.", finished = true)
+            )),
+            registry,
+            object : ToolConsentGate {
+                override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String): ConsentDecision {
+                    approvalCount++
+                    return ConsentDecision.ALLOW_FOR_TASK
+                }
+            },
+            FakeStore()
+        )
+        val result = runtime.run("task-export-scope", "Tap a control then export the project")
+        assertEquals(TaskStatus.COMPLETED, result.status)
+        assertEquals(2, approvalCount)
+    }
+
     @Test fun duplicateCallsAreRejected() = runBlocking {
         val registry = ToolRegistry()
         val tool = FakeTool(ToolSpec("safe.read", "Read data"), ToolOutcome(true, true, "Read", mapOf("count" to "1")))
         registry.register(tool)
         val runtime = AutonomousAgentRuntime(
             FakeModel(mutableListOf(
-                ModelTurn(toolCalls = listOf(ToolCall("same", "safe.read", emptyMap()), ToolCall("same", "safe.read", emptyMap()))),
+                ModelTurn(toolCalls = listOf(ToolCall("same", "safe.read", emptyMap()))),
+                ModelTurn(toolCalls = listOf(ToolCall("same", "safe.read", emptyMap()))),
+                ModelTurn(toolCalls = listOf(ToolCall("fresh", "safe.read", emptyMap()))),
                 ModelTurn("Done", finished = true)
             )),
             registry,
@@ -151,7 +205,8 @@ class AutonomousAgentRuntimeTest {
             FakeStore()
         )
         val result = runtime.run("task-3", "Read data")
-        assertEquals(1, tool.executions)
+        assertEquals(TaskStatus.COMPLETED, result.status)
+        assertEquals(2, tool.executions)
         assertFalse(result.feedback[1].success)
     }
 }
