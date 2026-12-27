@@ -1,0 +1,223 @@
+package com.novaone.agent.autonomy
+
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * A model-driven tool runtime. The model proposes typed tool calls; NOVA validates,
+ * obtains consent when required, executes registered capabilities, and feeds evidence
+ * back to the model before it can claim completion.
+ */
+enum class ToolRisk { READ_ONLY, REVERSIBLE, EXTERNAL_SIDE_EFFECT, DESTRUCTIVE }
+
+data class ToolSpec(
+    val id: String,
+    val description: String,
+    val risk: ToolRisk = ToolRisk.READ_ONLY,
+    val inputSchema: Map<String, String> = emptyMap()
+) {
+    init {
+        require(id.matches(Regex("[a-z][a-z0-9_.-]{1,79}")))
+        require(description.isNotBlank())
+    }
+}
+
+data class ToolCall(
+    val callId: String,
+    val toolId: String,
+    val arguments: Map<String, String>
+) {
+    init {
+        require(callId.isNotBlank())
+        require(toolId.isNotBlank())
+    }
+}
+
+data class ToolOutcome(
+    val success: Boolean,
+    val verified: Boolean,
+    val summary: String,
+    val evidence: Map<String, String> = emptyMap(),
+    val recoverable: Boolean = false
+) {
+    init {
+        require(summary.isNotBlank())
+        require(!verified || (success && evidence.isNotEmpty())) {
+            "A verified result must be successful and include evidence."
+        }
+    }
+}
+
+interface NovaTool {
+    val spec: ToolSpec
+    suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome
+}
+
+data class ToolExecutionContext(
+    val taskId: String,
+    val goal: String,
+    val step: Int,
+    val cancellation: AtomicBoolean
+)
+
+class ToolRegistry {
+    private val tools = LinkedHashMap<String, NovaTool>()
+
+    @Synchronized
+    fun register(tool: NovaTool) {
+        require(tools.putIfAbsent(tool.spec.id, tool) == null) {
+            "Tool already registered: ${tool.spec.id}"
+        }
+    }
+
+    @Synchronized
+    fun replace(tool: NovaTool) {
+        tools[tool.spec.id] = tool
+    }
+
+    @Synchronized
+    fun unregister(id: String): Boolean = tools.remove(id) != null
+
+    @Synchronized
+    fun find(id: String): NovaTool? = tools[id]
+
+    @Synchronized
+    fun specifications(): List<ToolSpec> = tools.values.map { it.spec }
+}
+
+data class ModelTurn(
+    val assistantMessage: String = "",
+    val toolCalls: List<ToolCall> = emptyList(),
+    val finished: Boolean = false
+)
+
+data class ToolFeedback(
+    val callId: String,
+    val toolId: String,
+    val success: Boolean,
+    val verified: Boolean,
+    val summary: String,
+    val evidence: Map<String, String> = emptyMap()
+)
+
+data class AgentTurnContext(
+    val taskId: String,
+    val goal: String,
+    val step: Int,
+    val previousFeedback: List<ToolFeedback>,
+    val previousAssistantMessage: String
+)
+
+interface NovaToolCallingModel {
+    suspend fun nextTurn(context: AgentTurnContext, availableTools: List<ToolSpec>): ModelTurn
+}
+
+interface ToolConsentGate {
+    suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String): Boolean
+}
+
+interface TaskCheckpointStore {
+    suspend fun save(checkpoint: TaskCheckpoint)
+}
+
+data class TaskCheckpoint(
+    val taskId: String,
+    val goal: String,
+    val step: Int,
+    val status: TaskStatus,
+    val transcript: List<ToolFeedback>,
+    val updatedAtMillis: Long
+)
+
+enum class TaskStatus { RUNNING, WAITING_FOR_CONSENT, COMPLETED, NEEDS_ATTENTION, CANCELLED, STEP_LIMIT_REACHED }
+
+data class AgentRunResult(
+    val taskId: String,
+    val status: TaskStatus,
+    val finalMessage: String,
+    val feedback: List<ToolFeedback>,
+    val stepsExecuted: Int
+)
+
+class AutonomousAgentRuntime(
+    private val model: NovaToolCallingModel,
+    private val registry: ToolRegistry,
+    private val consentGate: ToolConsentGate,
+    private val checkpoints: TaskCheckpointStore,
+    private val maxSteps: Int = 12
+) {
+    init { require(maxSteps in 1..64) }
+
+    suspend fun run(
+        taskId: String,
+        goal: String,
+        cancellation: AtomicBoolean = AtomicBoolean(false)
+    ): AgentRunResult {
+        require(taskId.isNotBlank() && goal.isNotBlank())
+        val feedback = mutableListOf<ToolFeedback>()
+        val seenCallIds = mutableSetOf<String>()
+        var assistantMessage = ""
+        var step = 0
+
+        suspend fun checkpoint(status: TaskStatus) {
+            checkpoints.save(TaskCheckpoint(taskId, goal, step, status, feedback.toList(), System.currentTimeMillis()))
+        }
+
+        while (step < maxSteps) {
+            if (cancellation.get()) {
+                checkpoint(TaskStatus.CANCELLED)
+                return AgentRunResult(taskId, TaskStatus.CANCELLED, assistantMessage, feedback, step)
+            }
+
+            val turn = try {
+                model.nextTurn(
+                    AgentTurnContext(taskId, goal, step, feedback.toList(), assistantMessage),
+                    registry.specifications()
+                )
+            } catch (error: Exception) {
+                assistantMessage = "Model planning failed: ${error.message ?: error.javaClass.simpleName}"
+                checkpoint(TaskStatus.NEEDS_ATTENTION)
+                return AgentRunResult(taskId, TaskStatus.NEEDS_ATTENTION, assistantMessage, feedback, step)
+            }
+
+            if (turn.assistantMessage.isNotBlank()) assistantMessage = turn.assistantMessage
+            if (turn.toolCalls.isEmpty()) {
+                val status = if (turn.finished) TaskStatus.COMPLETED else TaskStatus.NEEDS_ATTENTION
+                checkpoint(status)
+                return AgentRunResult(taskId, status, assistantMessage, feedback, step)
+            }
+
+            for (call in turn.toolCalls) {
+                if (cancellation.get()) break
+                if (!seenCallIds.add(call.callId)) {
+                    feedback += ToolFeedback(call.callId, call.toolId, false, false, "Rejected duplicate tool-call id.")
+                    continue
+                }
+                val tool = registry.find(call.toolId)
+                if (tool == null) {
+                    feedback += ToolFeedback(call.callId, call.toolId, false, false, "Unknown tool. Discover or register this capability first.")
+                    continue
+                }
+                val spec = tool.spec
+                if (spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT || spec.risk == ToolRisk.DESTRUCTIVE) {
+                    if (!consentGate.approve(spec, call, goal)) {
+                        checkpoint(TaskStatus.WAITING_FOR_CONSENT)
+                        return AgentRunResult(taskId, TaskStatus.WAITING_FOR_CONSENT, "Waiting for user approval: ${spec.description}", feedback, step)
+                    }
+                }
+
+                val outcome = try {
+                    tool.execute(call.arguments, ToolExecutionContext(taskId, goal, step, cancellation))
+                } catch (error: Exception) {
+                    ToolOutcome(false, false, error.message ?: error.javaClass.simpleName, recoverable = true)
+                }
+                feedback += ToolFeedback(call.callId, call.toolId, outcome.success, outcome.verified, outcome.summary, outcome.evidence)
+                step++
+                checkpoint(TaskStatus.RUNNING)
+                if (step >= maxSteps) break
+            }
+        }
+
+        checkpoint(TaskStatus.STEP_LIMIT_REACHED)
+        return AgentRunResult(taskId, TaskStatus.STEP_LIMIT_REACHED, "Step limit reached; task paused safely for replanning.", feedback, step)
+    }
+}
