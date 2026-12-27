@@ -177,7 +177,7 @@ class LocalLlmRuntime(context: Context) {
                     "Use 1 to 12 steps. The first step must open_app or one settings action. " +
                     "Never invent app names: use the user's named app. Never invent screen labels; use only labels stated by the user. " +
                     "Do not send, publish, call, buy, pay, delete, submit, confirm, or change account/security settings. " +
-                    "Do not include password entry. If the request cannot be represented safely, return {\\"title\\":\\"غير مدعوم\\",\\"steps\\":[]}."
+                    "Do not include password entry. If the request cannot be represented safely, return an unsupported title and an empty steps array."
                 ),
                 samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.1),
                 maxOutputToken = 768
