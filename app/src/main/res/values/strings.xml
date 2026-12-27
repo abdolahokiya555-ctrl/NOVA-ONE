@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">NOVA-ONE مستقل</string>
     <string name="accessibility_description">خدمة اختيارية لقراءة عناصر الشاشة وتنفيذ أوامر يوافق عليها المستخدم. لا تعمل إلا بعد تفعيلها يدوياً من إعدادات أندرويد.</string>
+    <string name="screen_capture_description">التقاط الشاشة بعد موافقة صريحة من المستخدم. تبقى الصور داخل مساحة التطبيق ولا تُرسل تلقائياً.</string>
 </resources>
