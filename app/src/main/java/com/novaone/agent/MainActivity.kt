@@ -497,7 +497,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             android.R.layout.simple_spinner_dropdown_item,
             providers.map { it.label }
         )
-        providerPicker.setSelection(providers.indexOf(current.provider).coerceAtLeast(0))
+        val initialProvider = current.provider.takeIf { it in providers } ?: AiProvider.ON_DEVICE
+        providerPicker.setSelection(providers.indexOf(initialProvider).coerceAtLeast(0))
         val baseUrl = EditText(this).apply {
             hint = "عنوان الخدمة / Base URL"
             setSingleLine(true)
@@ -524,7 +525,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             baseUrl.setText(saved.baseUrl)
             model.setText(saved.model)
             apiKey.setText("")
-            apiKey.visibility = if (selected.needsKey) View.VISIBLE else View.GONE
+            apiKey.visibility = if (selected.needsKey || selected == AiProvider.CUSTOM) View.VISIBLE else View.GONE
             credentialInfo.text = when {
                 selected.needsKey && selected.keyEnvironment.isNotBlank() && saved.apiKey.isNotBlank() ->
                     "OpenSky: ${selected.keyEnvironment} • المفتاح ديال هاد المزوّد محفوظ ومشفّر. خلّي الحقل فارغ باش تحتافظ به."
@@ -535,7 +536,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> "هاد الاتصال المحلي ما كيحتاجش API Key."
             }
         }
-        loadProviderFields(current.provider)
+        loadProviderFields(initialProvider)
         providerPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
