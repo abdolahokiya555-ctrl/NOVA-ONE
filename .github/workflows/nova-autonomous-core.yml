@@ -1,4 +1,4 @@
-name: NOVA autonomous core verification
+name: NOVA autonomous core verification v2
 
 on:
   push:
