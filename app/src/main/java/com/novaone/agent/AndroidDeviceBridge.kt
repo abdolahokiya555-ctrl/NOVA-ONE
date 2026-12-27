@@ -60,7 +60,7 @@ object AndroidDeviceBridge {
         NovaAccessibilityService.instance?.setFocusedText(value, userConfirmed, expectedPackage)
             ?: NovaAccessibilityService.ActionResult.NO_ACTIVE_WINDOW
 
-    fun scrollForward(userConfirmed: Boolean): NovaAccessibilityService.ActionResult =
-        NovaAccessibilityService.instance?.scrollForward(userConfirmed)
+    fun scrollForward(userConfirmed: Boolean, expectedPackage: String? = null): NovaAccessibilityService.ActionResult =
+        NovaAccessibilityService.instance?.scrollForward(userConfirmed, expectedPackage)
             ?: NovaAccessibilityService.ActionResult.NO_ACTIVE_WINDOW
 }
