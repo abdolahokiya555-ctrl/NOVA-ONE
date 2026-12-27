@@ -158,6 +158,55 @@ class WorkspaceToolPack(context: Context) {
 
         registry.register(object : NovaTool {
             override val spec = ToolSpec(
+                "godot.validate_project",
+                "Statically validate a Godot 4 project in the private workspace: project.godot, configured main scene, and every res:// reference in that scene. This does not claim the Godot engine has imported or run the project.",
+                ToolRisk.READ_ONLY,
+                mapOf("directory" to "Workspace-relative Godot project directory containing project.godot")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
+                withContext(Dispatchers.IO) {
+                    val dir = resolve(arguments["directory"].orEmpty())
+                        ?: return@withContext ToolOutcome(false, false, "Invalid Godot project directory.")
+                    if (!dir.isDirectory || !safeInside(dir)) return@withContext ToolOutcome(false, false, "Godot project directory does not exist.")
+                    val project = File(dir, "project.godot")
+                    if (!project.isFile) return@withContext ToolOutcome(false, false, "project.godot is missing.")
+                    if (project.length() > maxTextBytes) return@withContext ToolOutcome(false, false, "project.godot is too large to validate.")
+                    val projectText = project.readText(Charsets.UTF_8)
+                    val mainSceneLine = projectText.lineSequence().firstOrNull { it.trim().startsWith("run/main_scene") }
+                    val mainSceneRef = mainSceneLine?.substringAfter('=')?.trim()?.trim('"').orEmpty()
+                    if (!mainSceneRef.startsWith("res://")) {
+                        return@withContext ToolOutcome(false, false, "project.godot must configure run/main_scene with a res:// path.")
+                    }
+                    val sceneRelative = mainSceneRef.removePrefix("res://")
+                    val scene = File(dir, sceneRelative).canonicalFile
+                    if (!safeInside(scene) || !scene.isFile) {
+                        return@withContext ToolOutcome(false, false, "Configured main scene is missing or escapes the project directory.")
+                    }
+                    if (scene.length() > maxTextBytes) return@withContext ToolOutcome(false, false, "Main scene is too large to validate.")
+                    val sceneText = scene.readText(Charsets.UTF_8)
+                    val refs = Regex("""res://([A-Za-z0-9_./-]+)""").findAll(sceneText)
+                        .map { it.groupValues[1] }.toSet()
+                    val missing = refs.filter { ref ->
+                        val target = runCatching { File(dir, ref).canonicalFile }.getOrNull()
+                        target == null || !safeInside(target) || !target.isFile
+                    }
+                    val scripts = dir.walkTopDown().filter { it.isFile && it.extension.equals("gd", true) && safeInside(it) }
+                        .take(maxEntries + 1).count()
+                    if (missing.isNotEmpty()) {
+                        return@withContext ToolOutcome(false, false, "Godot scene has unresolved res:// references: ${missing.joinToString()}")
+                    }
+                    ToolOutcome(true, true, "Static Godot project validation passed. Engine import and runtime execution were not performed.", mapOf(
+                        "validationScope" to "project settings, main scene, scene resource references",
+                        "engineImport" to "not_performed",
+                        "mainScene" to mainSceneRef,
+                        "resolvedReferences" to refs.size.toString(),
+                        "gdscriptFiles" to scripts.toString()
+                    ))
+                }
+        })
+
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
                 "workspace.export_zip",
                 "Package the private NOVA workspace or one project subdirectory into a ZIP in Downloads. The exact exported contents are listed for approval before export.",
                 ToolRisk.EXTERNAL_SIDE_EFFECT,
