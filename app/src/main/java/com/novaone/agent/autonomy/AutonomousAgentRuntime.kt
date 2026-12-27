@@ -181,7 +181,7 @@ class AutonomousAgentRuntime(
 
             if (turn.assistantMessage.isNotBlank()) assistantMessage = turn.assistantMessage
             if (turn.toolCalls.isEmpty()) {
-                val status = if (turn.finished) TaskStatus.COMPLETED else TaskStatus.NEEDS_ATTENTION
+                val hasUnverifiedExecution = feedback.any { !it.success || !it.verified }\n                val status = if (turn.finished && (!hasUnverifiedExecution || feedback.isEmpty())) TaskStatus.COMPLETED else TaskStatus.NEEDS_ATTENTION
                 checkpoint(status)
                 return AgentRunResult(taskId, status, assistantMessage, feedback, step)
             }
