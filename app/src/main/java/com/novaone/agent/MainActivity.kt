@@ -690,12 +690,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val latest = checkpoint.transcript.takeLast(3).joinToString("\n") {
                                 "• ${it.toolId}: ${it.summary.take(110)} ${if (it.verified) "✓" else "…"}"
                             }
-                            autonomousProgress.text = "المهمة: ${checkpoint.status.name} • الخطوة ${checkpoint.step}/10" +
+                            autonomousProgress.text = "المهمة: ${checkpoint.status.name} • الخطوة ${checkpoint.step}/32" +
                                 if (latest.isBlank()) "\nبانتظار أول إجراء..." else "\n$latest"
                             agentStatus.text = "NOVA AUTONOMOUS • ${checkpoint.status.name} • ${checkpoint.step}/10"
                         }
                     },
-                    maxSteps = 10,
+                    maxSteps = 32,
                     requireToolExecution = true
                 )
                 runtime.run(UUID.randomUUID().toString(), goal, cancellation)
