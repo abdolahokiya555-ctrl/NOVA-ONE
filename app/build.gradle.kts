@@ -41,4 +41,6 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Android stubs throw "not mocked" for org.json in local JVM unit tests.
+    testImplementation("org.json:json:20240303")
 }
