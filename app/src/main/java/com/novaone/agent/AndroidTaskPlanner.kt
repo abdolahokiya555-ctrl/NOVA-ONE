@@ -22,6 +22,10 @@ object AndroidTaskPlanner {
                 .matchEntire(part)
             val type = Regex("^(?:اكتب|كتب|type)\\s+(.+)$", RegexOption.IGNORE_CASE)
                 .matchEntire(part)
+            val waitFor = Regex("^(?:انتظر ظهور|انتظر|wait for)\\s+(.+)$", RegexOption.IGNORE_CASE)
+                .matchEntire(part)
+            val expect = Regex("^(?:تأكد من ظهور|تحقق من ظهور|expect)\\s+(.+)$", RegexOption.IGNORE_CASE)
+                .matchEntire(part)
 
             when {
                 open != null -> {
@@ -40,6 +44,18 @@ object AndroidTaskPlanner {
                     if (value.isBlank() || value.length > 4000) return null
                     steps += DeviceTaskStep.TypeText(value)
                 }
+                waitFor != null -> {
+                    val target = waitFor.groupValues[1].trim()
+                    if (target.isBlank() || target.length > 160) return null
+                    steps += DeviceTaskStep.WaitForText(target)
+                }
+                expect != null -> {
+                    val target = expect.groupValues[1].trim()
+                    if (target.isBlank() || target.length > 160) return null
+                    steps += DeviceTaskStep.ExpectText(target)
+                }
+                part.matches(Regex("^(?:انتظر قليلا|انتظر قليلاً|wait)$", RegexOption.IGNORE_CASE)) ->
+                    steps += DeviceTaskStep.WaitBriefly
                 part.matches(Regex("^(?:مرر|مرر للأسفل|scroll|scroll down)$", RegexOption.IGNORE_CASE)) ->
                     steps += DeviceTaskStep.ScrollForward
                 part.matches(Regex("^(?:افتح إعدادات الواي فاي|افتح اعدادات الواي فاي|open wifi settings)$", RegexOption.IGNORE_CASE)) ->
@@ -60,6 +76,9 @@ object AndroidTaskPlanner {
         is DeviceTaskStep.LaunchApp -> "فتح التطبيق: ${step.label}"
         is DeviceTaskStep.ClickText -> "الضغط على النص: «${step.exactText}»"
         is DeviceTaskStep.TypeText -> "كتابة النص: «${step.text.take(60)}»"
+        is DeviceTaskStep.WaitForText -> "انتظار ظهور: «${step.exactText}»"
+        is DeviceTaskStep.ExpectText -> "التحقق من ظهور: «${step.exactText}»"
+        DeviceTaskStep.WaitBriefly -> "انتظار قصير"
         DeviceTaskStep.ScrollForward -> "التمرير إلى الأسفل"
         DeviceTaskStep.OpenWifiSettings -> "فتح إعدادات Wi-Fi"
         DeviceTaskStep.OpenBluetoothSettings -> "فتح إعدادات Bluetooth"
