@@ -665,6 +665,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     AccessibilityController(applicationContext)
                 )
                 AndroidToolPack(executor, applicationContext).registerInto(registry)
+                WorkspaceToolPack(applicationContext).registerInto(registry)
                 val runtime = AutonomousAgentRuntime(
                     model = GeminiToolCallingModel(applicationContext, modelId),
                     registry = registry,
