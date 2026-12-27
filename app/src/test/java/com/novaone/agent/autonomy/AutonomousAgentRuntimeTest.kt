@@ -48,7 +48,7 @@ class AutonomousAgentRuntimeTest {
         ))
         val store = FakeStore()
         val runtime = AutonomousAgentRuntime(model, registry, object : ToolConsentGate {
-            override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true
+            override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = ConsentDecision.ALLOW_ONCE
         }, store)
         val result = runtime.run("task-1", "Create a file")
         assertEquals(TaskStatus.COMPLETED, result.status)
@@ -92,7 +92,7 @@ class AutonomousAgentRuntimeTest {
         val runtime = AutonomousAgentRuntime(
             FakeModel(mutableListOf(ModelTurn(toolCalls = listOf(ToolCall("mail-1", "mail.send", emptyMap()))))),
             registry,
-            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = false },
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = ConsentDecision.DENY },
             FakeStore()
         )
         val result = runtime.run("task-2", "Send email")
