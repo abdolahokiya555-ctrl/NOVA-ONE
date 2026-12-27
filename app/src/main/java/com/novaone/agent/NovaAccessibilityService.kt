@@ -481,8 +481,7 @@ class NovaAccessibilityService : AccessibilityService() {
         if (android.os.Build.VERSION.SDK_INT < 30) return null
         return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             try {
-                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor,
-                    object : AccessibilityService.TakeScreenshotCallback {
+                val callback = object : AccessibilityService.TakeScreenshotCallback {
                         override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
                             val hardwareBuffer = screenshot.hardwareBuffer
                             try {
@@ -520,7 +519,13 @@ class NovaAccessibilityService : AccessibilityService() {
                             if (continuation.isActive) continuation.resume(null)
                         }
                     }
-                )
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    val windowId = rootInActiveWindow?.windowId
+                    if (windowId != null) takeScreenshotOfWindow(windowId, mainExecutor, callback)
+                    else takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+                } else {
+                    takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+                }
             } catch (error: Exception) {
                 Log.w("NOVA-Accessibility", "Screen capture request failed", error)
                 if (continuation.isActive) continuation.resume(null)
