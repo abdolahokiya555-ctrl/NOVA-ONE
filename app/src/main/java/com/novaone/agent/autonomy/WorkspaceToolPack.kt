@@ -36,6 +36,7 @@ class WorkspaceToolPack(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "nova_workspace").apply { mkdirs() }
     private val maxTextBytes = 1_000_000L
+    private val maxReadChunkBytes = 24_000
     private val maxEntries = 300
 
     fun registerInto(registry: ToolRegistry) {
@@ -68,7 +69,11 @@ class WorkspaceToolPack(context: Context) {
                 "workspace.read_file",
                 "Read a UTF-8 text file from NOVA's private project workspace. File contents are shared with the configured AI model, so user approval is required.",
                 ToolRisk.PRIVATE_DATA,
-                mapOf("path" to "Workspace-relative file path")
+                mapOf(
+                    "path" to "Workspace-relative file path",
+                    "start_line" to "Optional 1-based first line for large files",
+                    "end_line" to "Optional 1-based last line; keep the requested range small"
+                )
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
                 withContext(Dispatchers.IO) {
@@ -78,11 +83,25 @@ class WorkspaceToolPack(context: Context) {
                     if (file.length() > maxTextBytes) return@withContext ToolOutcome(false, false, "File is too large for text inspection (1 MB limit).")
                     val bytes = file.readBytes()
                     if (bytes.any { it == 0.toByte() }) return@withContext ToolOutcome(false, false, "Binary files cannot be read as text.")
-                    val text = bytes.toString(Charsets.UTF_8)
-                    ToolOutcome(true, true, "Workspace text file read.", mapOf(
+                    val allLines = bytes.toString(Charsets.UTF_8).lineSequence().toList()
+                    val startLine = arguments["start_line"]?.toIntOrNull() ?: 1
+                    val endLine = arguments["end_line"]?.toIntOrNull() ?: allLines.size
+                    if (startLine < 1 || endLine < startLine || startLine > allLines.size) {
+                        return@withContext ToolOutcome(false, false, "Invalid line range. Lines are 1-based and must be within the file.")
+                    }
+                    val selectedLines = allLines.drop(startLine - 1).take((endLine - startLine + 1).coerceAtMost(500))
+                    val text = selectedLines.joinToString("\n")
+                    val chunkBytes = text.toByteArray(Charsets.UTF_8).size
+                    if (chunkBytes > maxReadChunkBytes) {
+                        return@withContext ToolOutcome(false, false, "Requested text chunk is too large. Read a smaller line range (maximum 24 KB per call).")
+                    }
+                    ToolOutcome(true, true, "Workspace text file range read.", mapOf(
                         "path" to file.relativeTo(root).invariantSeparatorsPath,
                         "content" to text,
-                        "bytes" to bytes.size.toString()
+                        "startLine" to startLine.toString(),
+                        "endLine" to (startLine + selectedLines.size - 1).toString(),
+                        "totalLines" to allLines.size.toString(),
+                        "bytes" to chunkBytes.toString()
                     ))
                 }
         })
