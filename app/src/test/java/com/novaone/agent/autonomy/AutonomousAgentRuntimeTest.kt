@@ -1,0 +1,92 @@
+package com.novaone.agent.autonomy
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
+
+class AutonomousAgentRuntimeTest {
+    private class FakeModel(private val turns: MutableList<ModelTurn>) : NovaToolCallingModel {
+        override suspend fun nextTurn(context: AgentTurnContext, availableTools: List<ToolSpec>): ModelTurn =
+            turns.removeAt(0)
+    }
+
+    private class FakeStore : TaskCheckpointStore {
+        val saved = mutableListOf<TaskCheckpoint>()
+        override suspend fun save(checkpoint: TaskCheckpoint) { saved += checkpoint }
+    }
+
+    private class FakeTool(
+        override val spec: ToolSpec,
+        private val result: ToolOutcome
+    ) : NovaTool {
+        var executions = 0
+        override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
+            executions++
+            return result
+        }
+    }
+
+    @Test fun registrySupportsDynamicSkills() {
+        val registry = ToolRegistry()
+        val first = FakeTool(ToolSpec("browser.search", "Search the web"), ToolOutcome(true, true, "Found", mapOf("url" to "https://example.com")))
+        registry.register(first)
+        assertEquals(first, registry.find("browser.search"))
+        assertTrue(registry.unregister("browser.search"))
+        assertFalse(registry.unregister("browser.search"))
+    }
+
+    @Test fun runtimeExecutesToolAndFeedsVerifiedEvidenceBackToModel() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolSpec("files.create", "Create a file"), ToolOutcome(true, true, "Created", mapOf("path" to "/tmp/a.txt")))
+        registry.register(tool)
+        val model = FakeModel(mutableListOf(
+            ModelTurn("Creating the file", listOf(ToolCall("call-1", "files.create", emptyMap()))),
+            ModelTurn("File created and verified.", finished = true)
+        ))
+        val store = FakeStore()
+        val runtime = AutonomousAgentRuntime(model, registry, object : ToolConsentGate {
+            override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true
+        }, store)
+        val result = runtime.run("task-1", "Create a file")
+        assertEquals(TaskStatus.COMPLETED, result.status)
+        assertEquals(1, tool.executions)
+        assertTrue(result.feedback.single().verified)
+        assertTrue(store.saved.any { it.status == TaskStatus.RUNNING })
+    }
+
+    @Test fun externalSideEffectsWaitForExplicitConsent() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolSpec("mail.send", "Send an email", ToolRisk.EXTERNAL_SIDE_EFFECT), ToolOutcome(true, true, "Sent", mapOf("messageId" to "123")))
+        registry.register(tool)
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(ModelTurn(toolCalls = listOf(ToolCall("mail-1", "mail.send", emptyMap()))))),
+            registry,
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = false },
+            FakeStore()
+        )
+        val result = runtime.run("task-2", "Send email")
+        assertEquals(TaskStatus.WAITING_FOR_CONSENT, result.status)
+        assertEquals(0, tool.executions)
+    }
+
+    @Test fun duplicateCallsAreRejected() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolSpec("safe.read", "Read data"), ToolOutcome(true, true, "Read", mapOf("count" to "1")))
+        registry.register(tool)
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(
+                ModelTurn(toolCalls = listOf(ToolCall("same", "safe.read", emptyMap()), ToolCall("same", "safe.read", emptyMap()))),
+                ModelTurn("Done", finished = true)
+            )),
+            registry,
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true },
+            FakeStore()
+        )
+        val result = runtime.run("task-3", "Read data")
+        assertEquals(1, tool.executions)
+        assertFalse(result.feedback[1].success)
+    }
+}
