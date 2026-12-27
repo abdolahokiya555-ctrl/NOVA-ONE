@@ -79,7 +79,7 @@ class AndroidDeviceTaskRunner(private val context: Context) {
                     "SUCCESS"
                 }
                 DeviceTaskStep.ScrollForward ->
-                    AndroidDeviceBridge.scrollForward(true).name
+                    AndroidDeviceBridge.scrollForward(true, expectedPackage).name
                 DeviceTaskStep.OpenWifiSettings -> {
                     context.startActivity(android.content.Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     "تم فتح إعدادات Wi-Fi."

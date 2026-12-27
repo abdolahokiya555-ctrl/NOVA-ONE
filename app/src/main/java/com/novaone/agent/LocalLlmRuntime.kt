@@ -158,6 +158,42 @@ class LocalLlmRuntime(context: Context) {
         answer.toString().trim().ifBlank { "ما قدرتش نولد جواب لهاد الطلب. جرب صياغة أخرى." }
     }
 
+
+    /**
+     * Ask the on-device model for a constrained device plan in an isolated
+     * conversation. The result is untrusted and must be validated before review.
+     */
+    suspend fun proposeDevicePlan(userMessage: String): String = withContext(inferenceDispatcher) {
+        require(userMessage.isNotBlank() && userMessage.length <= 6000)
+        val activeEngine = checkNotNull(engine) { "نموذج الذكاء الاصطناعي غير مفعّل." }
+        val planner = activeEngine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(
+                    "You are an Android task planner. Return ONLY one JSON object, no markdown. " +
+                    "Schema: {\\"title\\":string,\\"steps\\":[{\\"action\\":string,\\"target\\":string?,\\"text\\":string?}]}. " +
+                    "Allowed actions only: open_app(target app label), click_text(target exact visible label), " +
+                    "type_text(text literal), wait_for_text(target exact visible text), expect_text(target exact visible text), " +
+                    "wait, scroll_forward, open_wifi_settings, open_bluetooth_settings, open_settings. " +
+                    "Use 1 to 12 steps. The first step must open_app or one settings action. " +
+                    "Never invent app names: use the user's named app. Never invent screen labels; use only labels stated by the user. " +
+                    "Do not send, publish, call, buy, pay, delete, submit, confirm, or change account/security settings. " +
+                    "Do not include password entry. If the request cannot be represented safely, return {\\"title\\":\\"غير مدعوم\\",\\"steps\\":[]}."
+                ),
+                samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.1),
+                maxOutputToken = 768
+            )
+        )
+        try {
+            val answer = StringBuilder()
+            planner.sendMessageAsync(
+                "حوّل طلب المستخدم إلى خطة Android JSON حسب القواعد فقط. الطلب: " + userMessage
+            ).collect { chunk -> answer.append(chunk.toString()) }
+            answer.toString().trim()
+        } finally {
+            runCatching { planner.close() }
+        }
+    }
+
     fun close() {
         runCatching {
             executor.execute {

@@ -345,6 +345,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (AiDeviceTaskPlanner.isLikelyDeviceTask(message)) {
+            if (!localAi.isReady()) {
+                addMessage("NOVA", "هاد الطلب محتاج النموذج المحلي باش يحوّل كلامك لخطة واضحة. فعّل Gemma أولاً، ومن بعد عاود الأمر. الأوامر المباشرة المعروفة ما زالت كتخدم بلا نموذج.")
+            } else {
+                agentStatus.text = "NOVA DEVICE AI • كيبني خطة محلية..."
+                activityScope.launch {
+                    val plan = runCatching {
+                        AiDeviceTaskPlanner.parse(this@MainActivity, localAi.proposeDevicePlan(message))
+                    }.getOrElse { error ->
+                        addMessage("NOVA", "ما قدرتش نبني خطة آمنة: ${error.message ?: "خطأ غير معروف"}. ما تنفذ حتى إجراء.")
+                        null
+                    }
+                    if (plan != null) confirmDeviceTask(plan)
+                    else addMessage("NOVA", "النموذج ما أنتجش خطة صالحة أو الهدف ما تطابقش تطبيقاً مثبتاً بشكل وحيد. ما تنفذ حتى إجراء.")
+                    agentStatus.text = "NOVA DEVICE • جاهز"
+                }
+            }
+            return
+        }
+
         val q = message.lowercase(Locale.ROOT)
         val isLocalUtility = q.contains("الوقت") || q.contains("شحال فالساعة") ||
             q.contains("time") || q.contains("التاريخ") ||
