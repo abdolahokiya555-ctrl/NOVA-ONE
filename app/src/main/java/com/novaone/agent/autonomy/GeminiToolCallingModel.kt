@@ -67,8 +67,9 @@ class GeminiToolCallingModel(
         }
 
         val userParts = JSONArray().put(JSONObject().put("text", prompt))
-        val latestScreenshot = context.previousFeedback.asReversed()
-            .firstNotNullOfOrNull { it.evidence["screenshotBase64"] }
+        val latestScreenshot = context.previousFeedback.lastOrNull()
+            ?.takeIf { it.toolId == "android.observe_screen" }
+            ?.evidence?.get("screenshotBase64")
         if (latestScreenshot != null) {
             userParts.put(JSONObject().put("inlineData", JSONObject()
                 .put("mimeType", "image/jpeg")
