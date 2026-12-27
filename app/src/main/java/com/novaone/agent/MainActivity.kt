@@ -76,7 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activityScope.launch {
             val saved = ConversationMemory.load(this@MainActivity)
             if (saved.isEmpty()) {
-                addMessage("NOVA", "مرحبا بك فـ NOVA-ONE. اختار وكيلاً أو خلّي Auto يوجّه رسالتك. تقدر تحمل وتفعّل نموذج الذكاء الاصطناعي المحلي من البطاقة اللي فوق.")
+                addMessage("NOVA", "مرحبا بك فـ NOVA-ONE. اختار وكيلاً أو خلّي Auto يوجّه رسالتك. تقدر تحمل وتفعّل نموذج الرؤية واللغة المحلي من البطاقة اللي فوق.")
             } else {
                 restoringHistory = true
                 saved.forEach { entry -> addMessage(entry.speaker, entry.message) }
@@ -376,7 +376,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (AiDeviceTaskPlanner.isLikelyDeviceTask(message)) {
             if (!localAi.isReady()) {
-                addMessage("NOVA", "هاد الطلب محتاج النموذج المحلي باش يحوّل كلامك لخطة واضحة. فعّل Gemma أولاً، ومن بعد عاود الأمر. الأوامر المباشرة المعروفة ما زالت كتخدم بلا نموذج.")
+                addMessage("NOVA", "هاد الطلب محتاج النموذج المحلي باش يحوّل كلامك لخطة واضحة. فعّل InternVL أولاً، ومن بعد عاود الأمر. الأوامر المباشرة المعروفة ما زالت كتخدم بلا نموذج.")
             } else {
                 agentStatus.text = "NOVA DEVICE AI • كيبني خطة محلية..."
                 activityScope.launch {
@@ -518,10 +518,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             aiButton.isEnabled = false
         } else if (localAi.isModelInstalled()) {
             aiStatus.text = "النموذج موجود على الهاتف. اضغط لتشغيله."
-            aiButton.text = "تشغيل نموذج الذكاء الاصطناعي"
+            aiButton.text = "تشغيل نموذج الرؤية والذكاء الاصطناعي"
         } else {
-            aiStatus.text = "النموذج غير مثبت • الحجم التقريبي 820 MB"
-            aiButton.text = "تحميل نموذج الذكاء الاصطناعي (820 MB)"
+            aiStatus.text = "نموذج الرؤية متعدد الوسائط غير مثبت • حوالي 820 MB"
+            aiButton.text = "تحميل نموذج الرؤية والذكاء الاصطناعي (820 MB)"
         }
     }
 
@@ -543,7 +543,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("تحميل نموذج الذكاء الاصطناعي")
+            .setTitle("تحميل نموذج الرؤية والذكاء الاصطناعي")
             .setMessage("حجم النموذج حوالي 820 MB. هذا نموذج رؤية ولغة متعدد الوسائط InternVL 3.5 1B يفحص الصور ولقطات الشاشة محلياً دون رفعها. غادي يتحمل مرة واحدة ويتخزن فالهاتف. استعمل Wi-Fi وتأكد من توفر مساحة وذاكرة كافية. الترخيص Apache 2.0.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("تحميل") { _, _ -> downloadAndActivateAi() }
