@@ -123,6 +123,18 @@ object AiProviderConfigStore {
 
     private fun credentialSlot(provider: AiProvider): String = "secret_" + credentialFamily(provider)
 
+    private fun isLocalModelName(value: String): Boolean =
+        value.length in 1..160 && value.matches(Regex("[\\w][\\w.:/-]*")) &&
+            !Regex("(?:^|[-:/.])cloud(?:$|[:/.-])", RegexOption.IGNORE_CASE).containsMatchIn(value)
+
+    private fun isPrivateHost(hostValue: String): Boolean {
+        val host = hostValue.lowercase()
+        return host == "localhost" || host.endsWith(".local") || host == "127.0.0.1" ||
+            host == "::1" || host == "10.0.2.2" || host.startsWith("10.") ||
+            host.startsWith("192.168.") || host.startsWith("169.254.") ||
+            Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\..+").matches(host)
+    }
+
     private fun validateUrl(value: String) {
         val uri = runCatching { URI(value) }.getOrNull() ?: throw IllegalArgumentException("عنوان الخدمة غير صالح.")
         val host = uri.host?.lowercase().orEmpty()
@@ -232,11 +244,19 @@ object AiProviderClient {
             }
             provider == AiProvider.OLLAMA -> {
                 val arr = json.optJSONArray("models") ?: JSONArray()
-                (0 until arr.length()).mapNotNull { i ->
+                val localNames = (0 until arr.length()).mapNotNull { i ->
                     val item = arr.optJSONObject(i) ?: return@mapNotNull null
                     val name = item.optString("name")
                     if (item.has("remote_host") || item.has("remote_model")) null else name.takeIf(::isLocalModelName)
                 }.distinct().sorted()
+                // OpenSky's local agent needs image understanding, not merely a model tag.
+                localNames.filter { modelId ->
+                    runCatching {
+                        val info = requestJson("$root/api/show", settings, JSONObject().put("model", modelId), 8000)
+                        !info.has("remote_host") && !info.has("remote_model") &&
+                            hasValue(info.optJSONArray("capabilities"), "vision")
+                    }.getOrDefault(false)
+                }
             }
             provider == AiProvider.STUDIO -> {
                 val arr = json.optJSONArray("data") ?: JSONArray()
@@ -275,8 +295,31 @@ object AiProviderClient {
             else -> {
                 val arr = json.optJSONArray("data") ?: JSONArray()
                 (0 until arr.length()).mapNotNull { i ->
-                    val id = arr.optJSONObject(i)?.optString("id").orEmpty()
-                    id.takeIf(::validModelId)
+                    val item = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = item.optString("id")
+                    if (!validModelId(id)) return@mapNotNull null
+                    val allowed = when (provider) {
+                        AiProvider.VERCEL -> {
+                            val modalities = item.optJSONObject("modalities")
+                            val supported = item.optJSONArray("supported_parameters")
+                            val tags = item.optJSONArray("tags")
+                            item.optString("type") == "language" &&
+                                hasValue(modalities?.optJSONArray("input"), "image") &&
+                                hasValue(modalities?.optJSONArray("output"), "text") &&
+                                (if (supported == null) hasValue(tags, "tool-use") else hasValue(supported, "tools")) &&
+                                !id.endsWith(":batch") && !id.endsWith("-batch")
+                        }
+                        AiProvider.OPENROUTER, AiProvider.TRUSTEDROUTER -> {
+                            val architecture = item.optJSONObject("architecture")
+                            val supported = item.optJSONArray("supported_parameters")
+                            hasValue(architecture?.optJSONArray("input_modalities"), "image") &&
+                                hasValue(architecture?.optJSONArray("output_modalities"), "text") &&
+                                hasValue(supported, "tools") &&
+                                !id.endsWith(":batch") && !id.endsWith("-batch")
+                        }
+                        else -> true
+                    }
+                    id.takeIf { allowed }
                 }.distinct().sorted()
             }
         }
@@ -304,7 +347,7 @@ object AiProviderClient {
             }
             if (body != null) doOutput = true
         }
-        try {
+        return try {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -339,6 +382,9 @@ object AiProviderClient {
         }
         return result.toString()
     }
+
+    private fun hasValue(array: JSONArray?, expected: String): Boolean =
+        array != null && (0 until array.length()).any { array.optString(it) == expected }
 
     private fun validModelId(value: String): Boolean =
         value.length in 1..256 && value.matches(Regex("[~a-zA-Z0-9._:/+@-]+"))
