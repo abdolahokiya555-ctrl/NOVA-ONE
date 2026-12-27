@@ -7,6 +7,7 @@ import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.NovaAction
 import com.novaone.agent.executor.NovaCommand
 import java.util.UUID
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.zip.ZipInputStream
@@ -25,6 +26,36 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
             NovaAction.OPEN_URL,
             mapOf("url" to "A complete HTTP or HTTPS URL")
         ))
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "browser.search",
+                "Search the public web by opening a Google search results page in the default browser. NOVA can then request a screen observation to inspect visible results. The search query and destination are shown for approval.",
+                ToolRisk.EXTERNAL_SIDE_EFFECT,
+                mapOf("query" to "Specific web search query")
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
+                val query = arguments["query"]?.trim().orEmpty()
+                if (query.isBlank()) return ToolOutcome(false, false, "A search query is required.")
+                val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
+                val url = "https://www.google.com/search?q=$encoded"
+                val result = executor.execute(NovaCommand(
+                    commandId = UUID.randomUUID().toString(),
+                    intent = "browser.search",
+                    action = NovaAction.OPEN_URL,
+                    params = mapOf("url" to url),
+                    requiresConfirmation = false
+                ))
+                val verified = result.status == ActionStatus.VERIFIED_SUCCESS
+                val accepted = verified || result.status == ActionStatus.UNVERIFIED
+                return ToolOutcome(
+                    accepted,
+                    verified,
+                    "${result.code}: ${result.message}",
+                    result.evidence + mapOf("query" to query, "searchUrl" to url),
+                    result.recoverable
+                )
+            }
+        })
         registry.register(actionTool("android.tap_text", "Tap a visible accessibility control by its exact or partial displayed text.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TAP, mapOf("text" to "Visible control text")))
         registry.register(actionTool("android.type_text", "Type text into the currently focused field in the foreground app.", ToolRisk.EXTERNAL_SIDE_EFFECT, NovaAction.ACCESSIBILITY_TYPE, mapOf("text" to "Text to enter")))
         registry.register(actionTool("android.scroll_forward", "Scroll the current foreground screen down.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_FORWARD))
