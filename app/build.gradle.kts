@@ -11,8 +11,8 @@ android {
         applicationId = "com.novaone.agent.standalone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.3.2"
     }
 
     buildTypes {
@@ -33,6 +33,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // OkHttp is used for OpenSky-compatible realtime WebSocket transports.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Offline on-device OCR for screen understanding (bundled Latin recognizer).
     implementation("com.google.mlkit:text-recognition:16.0.1")

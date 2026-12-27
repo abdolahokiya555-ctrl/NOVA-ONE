@@ -19,8 +19,8 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 | Desktop command parsing | `AndroidCommandRouter` and `AndroidTaskPlanner`; Arabic/English deterministic commands |
 | Desktop workflows | `AndroidDeviceTaskRunner`; sequential launch/click/type/scroll/wait/expect steps, cancellation and active-app checks |
 | OpenSky review/guard layer | Initial Android target uniqueness, explicit plan confirmation, active-package checks and no automatic retries; full visual before/after verification still missing |
-| Voice pipeline | Android continuous speech-recognition sessions with explicit mic permission and user-visible start/stop; raw OpenSky 20 ms PCM/live-provider transport remains unported |
-| AI provider catalogue | Explicit provider selector for on-device, OpenAI, Gemini, OpenRouter, DeepSeek, Vercel AI Gateway, Ollama and custom OpenAI-compatible endpoints; Android Keystore AES-GCM credential storage; OpenAI-compatible and Gemini request adapters |
+| Voice pipeline | Android foreground microphone service with raw 20 ms PCM16 capture, bounded WebSocket transport, playback, transcripts and stop notification for Gemini Live, OpenAI Realtime, OpenRouter Realtime; MiniCPM local full-duplex PCM+screen-frame path |
+| AI provider catalogue | Separate protocol adapters for OpenAI Responses, Google OpenAI-compatible, Gemini generateContent/Live, OpenRouter chat/Realtime, DeepSeek, Vercel, TrustedRouter, Ollama, MonstarX Studio, MiniCPM and custom OpenAI-compatible; actual model catalogue discovery; per-provider AES-GCM key slots in Android Keystore |
 | Local vision and screenshot understanding | InternVL 3.5 1B receives screenshot pixels through LiteRT-LM `Content.ImageFile`; Accessibility and OCR remain complementary signals |
 | Workflow learning and persistent templates | Not ported |
 | Desktop update, menu, overlay and headless CLI | Not applicable as-is; Android-native equivalents not yet implemented |
@@ -42,35 +42,36 @@ This branch is a staged Android port inside NOVA-ONE. It is not a complete mirro
 ## Provider, multimodal and voice additions
 
 - Added explicit provider selection and model/base URL fields. Local inference is the default; external providers are opt-in and failures do not silently fall back.
-- API credentials are encrypted with an Android Keystore AES-GCM key. OpenAI-compatible chat-completions and Google Gemini generateContent adapters are implemented. The UI also exposes Ollama and custom compatible endpoints.
+- API credentials are encrypted with Android Keystore AES-GCM. Provider credentials are separated by provider family; OpenAI and its Realtime profile share a key, as do OpenRouter and its Realtime profile. Existing v1 saved credentials are migrated only when the selected provider family matches.
 
 ## Multimodal and voice additions
 
 - Replaced the text-only Gemma runtime with `litert-community/InternVL3_5-1B` (Apache-2.0, approximately 820 MB) using LiteRT-LM's documented `visionBackend` and `Content.ImageFile` path.
 - The same local model now receives actual screenshot pixels during the Android agent's closed loop, in addition to Accessibility labels and OCR. Images are processed on-device and deleted after analysis.
-- The microphone button now toggles repeated Arabic (Morocco) Android speech-recognition sessions; microphone permission is requested at runtime and the UI discloses that Android's recognition service may process audio externally. This is continuous turn-taking, not OpenSky's raw PCM live audio transport.
+- The original microphone button still provides repeated Arabic (Morocco) Android speech-recognition sessions. A separate LIVE button now launches a foreground microphone service and uses AudioRecord PCM16 20 ms capture, WebSocket streaming, bounded playback buffering and AudioTrack output.
 
 ## Multimodal, voice and provider implementation
 
 - Replaced the text-only model with `litert-community/InternVL3_5-1B` (Apache-2.0, approximately 820 MB). The model accepts image pixels through LiteRT-LM `Content.ImageFile` and is used by the dynamic screen-observation loop. Screenshots remain local and are deleted after inference.
 - The microphone button runs repeated Arabic (Morocco) Android speech-recognition sessions. This provides continuous turn-taking, not the upstream raw PCM/WebSocket live pipeline. Android's recognition service may process audio externally, as disclosed in the UI.
-- Added explicit provider selection for on-device, OpenAI, Gemini, OpenRouter, DeepSeek, Vercel AI Gateway, Ollama and custom OpenAI-compatible services. API keys are encrypted using Android Keystore AES-GCM. Provider errors do not silently fall back. Device-control planning remains local.
+- Added explicit provider profiles for OpenAI Responses, OpenAI Realtime, Google OpenAI-compatible, Gemini generateContent, Gemini Live, OpenRouter chat and Realtime, DeepSeek, Vercel AI Gateway, TrustedRouter, Ollama, MonstarX Studio, MiniCPM and custom OpenAI-compatible services. Provider-specific model catalogue discovery filters for generation, audio, image and tool capability where the provider publishes those fields. Provider errors do not silently fall back. Device-control planning remains local.
+- Gemini Live, OpenAI Realtime and OpenRouter Realtime have separate WebSocket setup/event adapters. Gemini Live streams PCM16 mono at 16 kHz; OpenAI/OpenRouter use PCM16 mono at 24 kHz. Output audio is played through Android AudioTrack.
+- MiniCPM-o local transport probes its full-duplex session handshake, batches one second of 16 kHz PCM16, converts to float32, and submits a user-consented screenshot frame with each batch. It requires a compatible local MiniCPM server and an active Android MediaProjection session.
+- A persistent foreground-service notification provides a stop control. The UI separately discloses remote-provider audio transfer versus local MiniCPM audio+screen transfer. No automatic recording file is created by the PCM transport.
 
 ## Current verification
 
-A previous CI run for commit `e0f614fb4cc78d27a62fa4804d92e6e13a685c3d` completed successfully, including unit tests and debug APK build. That run predates the latest workflow, accessibility and screen-capture changes. The latest commit must pass CI before it can be called build-verified.
+The provider and live-audio changes include JVM tests for provider families, protocol separation, realtime mapping and the explicit Codex OAuth limitation. A fresh CI run and generated APK are still required before this branch is build-verified. No physical Android device test has been performed.
 
 ## Remaining work
 
 1. Run and fix the latest Gradle unit tests and APK build.
 2. Add Android screenshot review after every UI-changing action, including target/window change detection and safe pause/takeover.
-3. Port OpenSky workflow definitions, validation, saved workflows and workflow learning.
-4. Port the provider abstraction, connection settings, encrypted credential storage and supported model adapters without silent provider fallback.
-5. Port the local vision pipeline and connect user-approved screen frames to it.
-6. Port streaming voice capture and speech orchestration with explicit disclosure of any cloud transfer.
-7. Build native Android setup, settings, review, history, diagnostics and accessibility permission screens.
-8. Add instrumentation tests and verify on physical Android devices with different API levels.
-9. Produce and inspect a signed release APK only after CI and device tests pass.
+3. Port remaining OpenSky desktop workflow definitions, approvals and workflow learning.
+4. Finish ChatGPT/Codex OAuth (not an API-key integration), packaged Whisper server setup, and complete MiniCPM server lifecycle installation/management.
+5. Add full visual streaming/screenshare orchestration to Gemini Live and equivalent provider-specific live image paths; current general LIVE transport is audio-only, while MiniCPM uses the local screen-frame path.
+6. Add instrumentation tests and verify audio routing, interruption, thermal/memory use and permissions on physical Android devices.
+7. Add device-specific diagnostics and signed release verification after CI and field tests.
 
 ## Platform and safety constraints
 

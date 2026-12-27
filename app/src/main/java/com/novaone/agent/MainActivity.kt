@@ -4,11 +4,15 @@ import android.app.Activity
 import android.Manifest
 import android.app.ActivityManager
 import android.app.AlertDialog
+import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -54,6 +58,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var continuousListening = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var micButton: Button? = null
+    private var liveButton: Button? = null
+    private var liveSessionActive = false
+    private var pendingLiveStart = false
     private val speechPermissionRequest = 4103
     private val speechHandler = Handler(Looper.getMainLooper())
     private val speechRequest = 4102
@@ -61,6 +68,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedAgent = AgentId.AUTO
     private var activeDeviceTaskRunner: AndroidDeviceTaskRunner? = null
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val liveVoiceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != OpenSkyLiveVoiceService.ACTION_EVENT) return
+            val kind = intent.getStringExtra(OpenSkyLiveVoiceService.EXTRA_KIND).orEmpty()
+            val text = intent.getStringExtra(OpenSkyLiveVoiceService.EXTRA_TEXT).orEmpty()
+            when (kind) {
+                "ready" -> {
+                    liveSessionActive = true
+                    liveButton?.text = "■ LIVE"
+                    if (::agentStatus.isInitialized) agentStatus.text = "NOVA VOICE • بث PCM مباشر"
+                }
+                "status" -> if (::agentStatus.isInitialized) agentStatus.text = text
+                "transcript" -> if (text.isNotBlank()) addMessage("أنت • LIVE", text)
+                "assistant" -> if (text.isNotBlank()) {
+                    addMessage("NOVA • LIVE", text)
+                    speak(text)
+                }
+                "error" -> {
+                    liveSessionActive = false
+                    liveButton?.text = "LIVE"
+                    if (::agentStatus.isInitialized) agentStatus.text = "NOVA VOICE • توقف"
+                    Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                }
+                "stopped" -> {
+                    liveSessionActive = false
+                    liveButton?.text = "LIVE"
+                    if (::agentStatus.isInitialized) agentStatus.text = text
+                }
+            }
+        }
+    }
 
     private val navy = 0xFF101827.toInt()
     private val panel = 0xFF182438.toInt()
@@ -72,6 +110,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         buildInterface()
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(liveVoiceReceiver, IntentFilter(OpenSkyLiveVoiceService.ACTION_EVENT), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(liveVoiceReceiver, IntentFilter(OpenSkyLiveVoiceService.ACTION_EVENT))
+        }
         updateAiControls()
         activityScope.launch {
             val saved = ConversationMemory.load(this@MainActivity)
@@ -318,6 +362,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = "بدء أو إيقاف الاستماع المستمر"
             setOnClickListener { toggleContinuousVoice() }
         }
+        liveButton = Button(this).apply {
+            text = "LIVE"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF315B76.toInt(), 14)
+            contentDescription = "بدء أو إيقاف بث صوت PCM مباشر عبر WebSocket"
+            setOnClickListener { toggleLiveVoice() }
+        }
         val send = Button(this).apply {
             text = "إرسال"
             textSize = 13f
@@ -327,8 +379,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { sendMessage() }
         }
         composer.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
-        composer.addView(send, LinearLayout.LayoutParams(dp(68), dp(48)).apply { marginStart = dp(6) })
+        composer.addView(micButton, LinearLayout.LayoutParams(dp(44), dp(48)).apply { marginStart = dp(5) })
+        composer.addView(liveButton, LinearLayout.LayoutParams(dp(58), dp(48)).apply { marginStart = dp(5) })
+        composer.addView(send, LinearLayout.LayoutParams(dp(64), dp(48)).apply { marginStart = dp(5) })
         composerCard.addView(composer)
         composerCard.addView(TextView(this).apply {
             text = "المحادثات كتتحفظ محلياً على الهاتف."
@@ -433,7 +486,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showProviderSettings() {
         val current = AiProviderConfigStore.load(this)
-        val providers = AiProvider.values().toList()
+        val providers = AiProvider.selectableProviders()
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
@@ -465,11 +518,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val selected = providers[position]
-                if (baseUrl.text.isNullOrBlank() || providers.indexOf(current.provider) != position) {
+                if (providers.indexOf(current.provider) != position) {
                     baseUrl.setText(selected.baseUrl)
-                }
-                if (model.text.isNullOrBlank() || providers.indexOf(current.provider) != position) {
                     model.setText(selected.defaultModel)
+                    apiKey.setText("")
+                } else {
+                    if (baseUrl.text.isNullOrBlank()) baseUrl.setText(selected.baseUrl)
+                    if (model.text.isNullOrBlank()) model.setText(selected.defaultModel)
                 }
             }
         }
@@ -477,9 +532,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(providerPicker)
         panel.addView(baseUrl)
         panel.addView(model)
+        val discoverModels = Button(this).apply {
+            text = "اكتشاف النماذج المتاحة فعلياً"
+            setOnClickListener {
+                val selected = providers[providerPicker.selectedItemPosition]
+                val candidate = AiProviderSettings(
+                    selected,
+                    baseUrl.text.toString(),
+                    model.text.toString(),
+                    apiKey.text.toString()
+                )
+                isEnabled = false
+                activityScope.launch {
+                    val result = runCatching { AiProviderClient.discoverModels(this@MainActivity, candidate) }
+                    isEnabled = true
+                    result.onSuccess { models ->
+                        if (models.isEmpty()) {
+                            Toast.makeText(this@MainActivity, "ما رجعش المزوّد أي نموذج متاح.", Toast.LENGTH_LONG).show()
+                        } else {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("نماذج " + selected.label)
+                                .setItems(models.toTypedArray()) { _, index -> model.setText(models[index]) }
+                                .setNegativeButton("إلغاء", null)
+                                .show()
+                        }
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity, it.message ?: "تعذر اكتشاف النماذج.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        panel.addView(discoverModels)
         panel.addView(apiKey)
         panel.addView(TextView(this).apply {
-            text = "الافتراضي محلي. المزوّدات الخارجية لا تعمل إلا بعد اختيارها وإدخال إعداداتها. لا يوجد fallback تلقائي."
+            text = "يدعم OpenAI Responses وGoogle Gemini وOpenRouter وDeepSeek وVercel وTrustedRouter وOllama وMonstarX Studio والخادم المخصص. LIVE متاح لمزوّدات Realtime المحددة. ChatGPT/Codex OAuth وميزات سطح المكتب غير المنقولة غير مفعّلة."
             textSize = 11f
             setTextColor(muted)
             setPadding(0, dp(8), 0, 0)
@@ -808,6 +894,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+    private fun toggleLiveVoice() {
+        if (liveSessionActive) {
+            OpenSkyLiveVoiceService.stop(this)
+            liveSessionActive = false
+            liveButton?.text = "LIVE"
+            return
+        }
+        val selected = AiProviderConfigStore.load(this)
+        if (!selected.provider.isLive) {
+            Toast.makeText(this, "اختَر OpenAI Realtime أو Gemini Live أو OpenRouter Realtime من إعدادات المزوّد أولاً.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingLiveStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), speechPermissionRequest)
+            return
+        }
+        confirmLiveVoiceStart(selected.provider.label)
+    }
+
+    private fun confirmLiveVoiceStart(providerLabel: String) {
+        AlertDialog.Builder(this)
+            .setTitle("بدء بث PCM مباشر")
+            .setMessage(
+                if (AiProviderConfigStore.load(this).provider == AiProvider.MINICPM)
+                    "سيتم إرسال صوت PCM16 وصور الشاشة إلى خادم MiniCPM المحلي المحدد. إذا كان الخادم على 127.0.0.1 فالمعالجة داخل الهاتف؛ أما عنوان الشبكة المحلية فينقل البيانات داخل تلك الشبكة. خاصك تفعّل مشاركة الشاشة بإذن Android قبل التشغيل. سيظهر إشعار دائم بزر إيقاف البث."
+                else
+                    "سيتم فتح WebSocket مع " + providerLabel + " وإرسال صوت الميكروفون مباشرةً بصيغة PCM16 في كتل 20ms، مع استقبال صوت المساعد. الصوت يغادر الهاتف إلى المزوّد الخارجي. هذه القناة لا ترسل صور الشاشة ولا تتحكم بالتطبيقات. سيظهر إشعار دائم بزر إيقاف البث."
+            )
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("بدء البث") { _, _ ->
+                liveSessionActive = true
+                liveButton?.text = "■ LIVE"
+                runCatching { OpenSkyLiveVoiceService.start(this) }.onFailure {
+                    liveSessionActive = false
+                    liveButton?.text = "LIVE"
+                    Toast.makeText(this, it.message ?: "تعذر تشغيل البث.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
     private fun toggleContinuousVoice() {
         if (continuousListening) {
             stopContinuousVoice()
@@ -899,9 +1027,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == speechPermissionRequest &&
             grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            continuousListening = true
-            micButton?.text = "■"
-            startContinuousRecognition()
+            if (pendingLiveStart) {
+                pendingLiveStart = false
+                val provider = AiProviderConfigStore.load(this).provider
+                if (provider.isLive) confirmLiveVoiceStart(provider.label)
+                else Toast.makeText(this, "اختَر مزوّداً يدعم Realtime أولاً.", Toast.LENGTH_LONG).show()
+            } else {
+                continuousListening = true
+                micButton?.text = "■"
+                startContinuousRecognition()
+            }
+        } else if (requestCode == speechPermissionRequest) {
+            pendingLiveStart = false
         }
     }
 
@@ -970,6 +1107,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         activeDeviceTaskRunner?.cancel()
         stopContinuousVoice()
+        OpenSkyLiveVoiceService.stop(this)
+        runCatching { unregisterReceiver(liveVoiceReceiver) }
         tts?.stop()
         tts?.shutdown()
         if (::aiButton.isInitialized) localAi.close()
