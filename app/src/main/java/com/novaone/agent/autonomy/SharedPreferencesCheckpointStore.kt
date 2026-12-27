@@ -28,7 +28,7 @@ class SharedPreferencesCheckpointStore(context: Context) : TaskCheckpointStore {
                 }
             })
         }
-        preferences.edit().putString("latest_checkpoint", json.toString()).commit()
+        preferences.edit().putString("latest_checkpoint", json.toString()).apply()
     }
 
     fun latestCheckpoint(): JSONObject? =
