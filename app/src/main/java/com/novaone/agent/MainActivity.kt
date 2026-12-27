@@ -23,6 +23,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.OpenableColumns
+import java.io.File
 import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.Gravity
@@ -48,11 +50,19 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import com.novaone.agent.device.accessibility.AccessibilityController
 import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.DefaultActionExecutor
 import com.novaone.agent.executor.NovaCommand
 import com.novaone.agent.executor.NovaAction
+import com.novaone.agent.autonomy.ActivityToolConsentGate
+import com.novaone.agent.autonomy.AndroidToolPack
+import com.novaone.agent.autonomy.AutonomousAgentRuntime
+import com.novaone.agent.autonomy.GeminiToolCallingModel
+import com.novaone.agent.autonomy.SharedPreferencesCheckpointStore
+import com.novaone.agent.autonomy.ToolRegistry
+import com.novaone.agent.autonomy.WorkspaceToolPack
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var videoSearchPanel: VideoSearchPanel
@@ -91,6 +101,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
     private var voiceCommandPending = false
+    private var autonomousModeEnabled = false
+    private lateinit var autonomousModeButton: Button
+    private lateinit var stopAutonomousButton: Button
+    private lateinit var autonomousProgress: TextView
+    private lateinit var importWorkspaceButton: Button
+    private val workspaceImportRequest = 4104
+    private var activeAutonomousCancellation: AtomicBoolean? = null
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val navy = 0xFF070B16.toInt()
@@ -411,6 +428,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         composer.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         composer.addView(mic, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
         composer.addView(send, LinearLayout.LayoutParams(dp(68), dp(48)).apply { marginStart = dp(6) })
+        autonomousModeButton = Button(this).apply {
+            text = "✦ تنفيذ مستقل: متوقف"
+            textSize = 12f
+            setTextColor(white)
+            background = rounded(0xFF315C86.toInt(), 14)
+            setOnClickListener {
+                autonomousModeEnabled = !autonomousModeEnabled
+                text = if (autonomousModeEnabled) "✦ تنفيذ مستقل: مفعّل" else "✦ تنفيذ مستقل: متوقف"
+                setTextColor(if (autonomousModeEnabled) navy else white)
+                background = rounded(if (autonomousModeEnabled) accent else 0xFF315C86.toInt(), 14)
+                agentStatus.text = if (autonomousModeEnabled)
+                    "NOVA AUTONOMOUS • النموذج يخطط ويستعمل أدوات الهاتف مع التحقق"
+                else "Auto • الاختيار التلقائي للوكيل"
+            }
+        }
+        stopAutonomousButton = Button(this).apply {
+            text = "إيقاف المهمة"
+            textSize = 11f
+            isEnabled = false
+            setTextColor(white)
+            background = rounded(0xFF5B3342.toInt(), 14)
+            setOnClickListener {
+                activeAutonomousCancellation?.set(true)
+                text = "جار الإيقاف..."
+                isEnabled = false
+                agentStatus.text = "NOVA AUTONOMOUS • كيتوقف بعد إنهاء الخطوة الحالية"
+            }
+        }
+        val autonomyControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(autonomousModeButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(7) })
+            addView(stopAutonomousButton, LinearLayout.LayoutParams(dp(104), dp(42)))
+        }
+        composerCard.addView(autonomyControls, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+        ).apply { bottomMargin = dp(7) })
+        autonomousProgress = TextView(this).apply {
+            visibility = View.GONE
+            textSize = 10f
+            setTextColor(muted)
+            maxLines = 4
+            setPadding(dp(7), dp(5), dp(7), dp(7))
+            background = rounded(0xFF172538.toInt(), 12)
+        }
+        importWorkspaceButton = Button(this).apply {
+            text = "استيراد ملف للمشروع"
+            textSize = 11f
+            setTextColor(white)
+            background = rounded(0xFF233B50.toInt(), 12)
+            setOnClickListener {
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivityForResult(picker, workspaceImportRequest)
+            }
+        }
+        composerCard.addView(importWorkspaceButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+        ).apply { bottomMargin = dp(7) })
+        composerCard.addView(autonomousProgress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) })
         composerCard.addView(composer)
         composerCard.addView(TextView(this).apply {
             text = "المحادثات كتتحفظ محلياً على الهاتف."
@@ -525,6 +607,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             return
         }
+        if (autonomousModeEnabled) {
+            runAutonomousGoal(message)
+            return
+        }
         val q = message.lowercase(Locale.ROOT)
         val isTimeRequest = q.contains("الوقت") || q.contains("شحال فالساعة") || q.contains("time")
         val isDateRequest = q.contains("التاريخ") || (q.contains("نهار") && q.contains("اليوم")) || q.contains("date")
@@ -575,6 +661,98 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addMessage(reply.agent.title, answer)
             NovaAccessibilityService.setAvatarState("speaking")
             performLocalAction(reply.command, reply.localTask, voiceInitiated = fromVoice)
+            speak(answer)
+        }
+    }
+
+    private fun runAutonomousGoal(goal: String) {
+        if (!hasInternetConnection()) {
+            addMessage("NOVA", "وضع التنفيذ المستقل محتاج اتصال إنترنت صالح مع Google AI Studio.")
+            return
+        }
+        if (!cloudAi.isConfigured()) {
+            addMessage("NOVA", "فعّل Google AI Studio من إعدادات المحركات أولاً. وضع التنفيذ المستقل ما غاديش يتظاهر بأنه خدام بلا نموذج.")
+            return
+        }
+
+        NovaAccessibilityService.setAvatarState("thinking")
+        agentStatus.text = "NOVA AUTONOMOUS • كيبني خطة التنفيذ..."
+        autonomousProgress.visibility = View.VISIBLE
+        autonomousProgress.text = "كنحضّر المهمة والأدوات..."
+        val cancellation = AtomicBoolean(false)
+        activeAutonomousCancellation = cancellation
+        stopAutonomousButton.isEnabled = true
+        stopAutonomousButton.text = "إيقاف المهمة"
+        activityScope.launch {
+            val outcome = try { runCatching {
+                val modelId = withContext(Dispatchers.IO) {
+                    val selected = cloudAi.selectedModel()
+                    if (selected != "AUTO") selected
+                    else cloudAi.listModels().firstOrNull {
+                        it.id.contains("flash", ignoreCase = true) &&
+                            !it.id.contains("preview", ignoreCase = true) &&
+                            !it.id.contains("experimental", ignoreCase = true)
+                    }?.id ?: cloudAi.listModels().firstOrNull()?.id
+                        ?: error("Google AI Studio ما رجع حتى نموذج صالح.")
+                }
+                val registry = ToolRegistry()
+                val executor = DefaultActionExecutor(
+                    applicationContext,
+                    AccessibilityController(applicationContext)
+                )
+                AndroidToolPack(executor, applicationContext).registerInto(registry)
+                WorkspaceToolPack(applicationContext).registerInto(registry)
+                val runtime = AutonomousAgentRuntime(
+                    model = GeminiToolCallingModel(applicationContext, modelId),
+                    registry = registry,
+                    consentGate = ActivityToolConsentGate(this@MainActivity),
+                    checkpoints = SharedPreferencesCheckpointStore(applicationContext) { checkpoint ->
+                        runOnUiThread {
+                            autonomousProgress.visibility = View.VISIBLE
+                            val latest = checkpoint.transcript.takeLast(3).joinToString("\n") {
+                                "• ${it.toolId}: ${it.summary.take(110)} ${if (it.verified) "✓" else "…"}"
+                            }
+                            autonomousProgress.text = "المهمة: ${checkpoint.status.name} • الخطوة ${checkpoint.step}/32" +
+                                if (latest.isBlank()) "\nبانتظار أول إجراء..." else "\n$latest"
+                            agentStatus.text = "NOVA AUTONOMOUS • ${checkpoint.status.name} • ${checkpoint.step}/32"
+                        }
+                    },
+                    maxSteps = 32,
+                    requireToolExecution = true
+                )
+                runtime.run(UUID.randomUUID().toString(), goal, cancellation)
+            } } finally {
+                activeAutonomousCancellation = null
+                stopAutonomousButton.isEnabled = false
+                stopAutonomousButton.text = "إيقاف المهمة"
+            }
+            val answer = outcome.fold(
+                onSuccess = { result ->
+                    val evidence = result.feedback.joinToString("\n") { step ->
+                        "• ${step.toolId}: ${step.summary} ${if (step.verified) "✓ متحقق" else "⚠ غير متحقق"}"
+                    }
+                    when (result.status) {
+                        com.novaone.agent.autonomy.TaskStatus.COMPLETED ->
+                            "اكتملت المهمة بعد تنفيذ أدوات فعلية والتحقق من آخر إجراء.\n${result.finalMessage}\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.WAITING_FOR_CONSENT ->
+                            "توقفت المهمة في انتظار الموافقة.\n${result.finalMessage}"
+                        com.novaone.agent.autonomy.TaskStatus.CONSENT_DENIED ->
+                            "رفضت الموافقة، لذلك ما تنفذش الإجراء.\n${result.finalMessage}"
+                        com.novaone.agent.autonomy.TaskStatus.NEEDS_ATTENTION ->
+                            "ما نقدرش نعلن نجاح المهمة: ما تحققش شرط التنفيذ أو التحقق.\n${result.finalMessage}\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.STEP_LIMIT_REACHED ->
+                            "وصل التنفيذ للحد الآمن ديال الخطوات وتوقف باش ما يدخلش فحلقة لا نهائية.\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.CANCELLED ->
+                            "تلغات المهمة.\n$evidence"
+                        com.novaone.agent.autonomy.TaskStatus.RUNNING ->
+                            "المهمة ما زالت قيد التنفيذ."
+                    }
+                },
+                onFailure = { "فشل التنفيذ المستقل: ${it.message ?: it.javaClass.simpleName}" }
+            )
+            addMessage("NOVA • AUTONOMOUS", answer)
+            agentStatus.text = "NOVA AUTONOMOUS • انتهت دورة التنفيذ"
+            NovaAccessibilityService.setAvatarState("speaking")
             speak(answer)
         }
     }
@@ -1122,8 +1300,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val targetText = command.params["text"].orEmpty()
         val details = when (action) {
             NovaAction.OPEN_APP -> Triple("فتح تطبيق", "غادي نحاول نفتح التطبيق: $label ثم نتحقق من package ديالو فالواجهة.", "open_app")
+            NovaAction.OPEN_URL -> Triple("فتح رابط", "غادي نفتح الرابط: ${command.params["url"].orEmpty()}", "open_url")
             NovaAction.OPEN_SYSTEM_PAGE -> Triple("فتح صفحة Android", "غادي نفتح صفحة النظام المطلوبة دون تغيير إعداداتك تلقائياً.", "system_page")
             NovaAction.ACCESSIBILITY_TAP -> Triple("الضغط على عنصر", "غادي نحاول نضغط على العنصر الظاهر: $targetText", "tap")
+            NovaAction.ACCESSIBILITY_TAP_POINT -> Triple("الضغط بإحداثيات الشاشة", "غادي نضغط على الموضع النسبي ${command.params["x"]}, ${command.params["y"]}.", "tap_point")
+            NovaAction.ACCESSIBILITY_SWIPE -> Triple("السحب على الشاشة", "غادي نسحب من ${command.params["start_x"]},${command.params["start_y"]} إلى ${command.params["end_x"]},${command.params["end_y"]}.", "swipe")
             NovaAction.ACCESSIBILITY_TYPE -> Triple("كتابة نص", "غادي نكتب النص فالحقل النشيط فقط:\n$targetText", "type")
             NovaAction.ACCESSIBILITY_SCROLL_FORWARD -> Triple("التمرير للأسفل", "غادي نمرر الشاشة الحالية للأسفل.", "scroll")
             NovaAction.ACCESSIBILITY_SCROLL_BACKWARD -> Triple("التمرير للأعلى", "غادي نمرر الشاشة الحالية للأعلى.", "scroll")
@@ -1136,7 +1317,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             NovaAction.GLOBAL_POWER_DIALOG -> Triple("قائمة الطاقة", "غادي نعرض قائمة الطاقة فقط.", "sensitive")
         }
         val requiresConfirmation = !voiceInitiated ||
+            action == NovaAction.OPEN_URL ||
             action == NovaAction.ACCESSIBILITY_TAP ||
+            action == NovaAction.ACCESSIBILITY_TAP_POINT ||
+            action == NovaAction.ACCESSIBILITY_SWIPE ||
             action == NovaAction.ACCESSIBILITY_TYPE ||
             action == NovaAction.GLOBAL_LOCK_SCREEN ||
             action == NovaAction.GLOBAL_POWER_DIALOG
@@ -1286,6 +1470,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
+        if (requestCode == workspaceImportRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            activityScope.launch {
+                val imported = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val displayName = contentResolver.query(
+                            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: "import_${System.currentTimeMillis()}.bin"
+                        val safeName = displayName.substringAfterLast('/')
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            .take(100)
+                            .ifBlank { "import_${System.currentTimeMillis()}.bin" }
+                        val folder = File(filesDir, "nova_workspace/imports")
+                        if (!folder.exists() && !folder.mkdirs()) error("Could not create workspace import folder.")
+                        var target = File(folder, safeName)
+                        if (target.exists()) {
+                            val dot = safeName.lastIndexOf('.').takeIf { it > 0 } ?: safeName.length
+                            target = File(folder, safeName.substring(0, dot) + "_${System.currentTimeMillis()}" + safeName.substring(dot))
+                        }
+                        var copied = 0L
+                        try {
+                            contentResolver.openInputStream(uri)?.use { source ->
+                                target.outputStream().use { output ->
+                                    val buffer = ByteArray(8192)
+                                    while (true) {
+                                        val count = source.read(buffer)
+                                        if (count < 0) break
+                                        copied += count
+                                        if (copied > 100L * 1024L * 1024L) error("Import limit is 100 MB per file.")
+                                        output.write(buffer, 0, count)
+                                    }
+                                }
+                            } ?: error("Could not open the selected file.")
+                            if (!target.isFile || target.length() != copied) error("Imported file failed size verification.")
+                        } catch (error: Exception) {
+                            target.delete()
+                            throw error
+                        }
+                        "imports/${target.name} • ${copied} bytes"
+                    }
+                }
+                imported.fold(
+                    onSuccess = {
+                        autonomousProgress.visibility = View.VISIBLE
+                        autonomousProgress.text = "تم استيراد الملف والتحقق منه:\n$it"
+                        Toast.makeText(this@MainActivity, "تم استيراد الملف إلى مساحة NOVA.", Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = {
+                        Toast.makeText(this@MainActivity, "فشل الاستيراد: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+                )
+            }
+            return
+        }
         if (requestCode == speechRequest && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { voiceCommandPending = true; input.setText(spoken); sendMessage() }
@@ -1405,6 +1645,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        activeAutonomousCancellation?.set(true)
         tts?.stop()
         tts?.shutdown()
         runCatching { wakeRecognizer?.destroy() }

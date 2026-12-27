@@ -1,6 +1,7 @@
 package com.novaone.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
@@ -8,9 +9,13 @@ import android.widget.EditText
 import android.widget.Toast
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Path
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.Display
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -23,6 +28,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import android.util.Log
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
 import androidx.webkit.WebViewAssetLoader
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -38,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** User-enabled bridge. Actions are invoked only after the app's confirmation dialog. */
@@ -60,6 +70,7 @@ class NovaAccessibilityService : AccessibilityService() {
             return true
         }
         fun setAvatarState(state: String) { active?.updateAvatarState(state) }
+        suspend fun observeCurrentScreen(): Map<String, String>? = active?.observeScreenSnapshot()
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); active = this }
@@ -219,6 +230,8 @@ class NovaAccessibilityService : AccessibilityService() {
                     )
                 val accepted = when (command) {
                     is AccessibilityCommand.TapText -> performTap(command.text)
+                    is AccessibilityCommand.TapPoint -> performTapPoint(command.x, command.y)
+                    is AccessibilityCommand.Swipe -> performSwipe(command.startX, command.startY, command.endX, command.endY, command.durationMs)
                     is AccessibilityCommand.SetFocusedText -> performSetText(command.text)
                     is AccessibilityCommand.Scroll -> performScroll(command.forward)
                     is AccessibilityCommand.GlobalAction -> performGlobal(command.action)
@@ -241,7 +254,7 @@ class NovaAccessibilityService : AccessibilityService() {
                             is AccessibilityCommand.TapText -> PostconditionVerifier.verifyClick(before, snapshot)
                             is AccessibilityCommand.SetFocusedText ->
                                 PostconditionVerifier.verifyTypeText(before, snapshot, command.text)
-                            is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction ->
+                            is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction, is AccessibilityCommand.TapPoint, is AccessibilityCommand.Swipe ->
                                 if (snapshot != null && (
                                     before.windowId != snapshot.windowId ||
                                     before.packageName != snapshot.packageName ||
@@ -266,7 +279,7 @@ class NovaAccessibilityService : AccessibilityService() {
                         PostconditionVerifier.verifyClick(before, after)
                     is AccessibilityCommand.SetFocusedText ->
                         PostconditionVerifier.verifyTypeText(before, after, command.text)
-                    is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction ->
+                    is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction, is AccessibilityCommand.TapPoint, is AccessibilityCommand.Swipe ->
                         if (after != null && (
                             before.windowId != after.windowId ||
                             before.packageName != after.packageName ||
@@ -341,6 +354,38 @@ class NovaAccessibilityService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun performTapPoint(x: Float, y: Float): Boolean {
+        if (x !in 0f..1f || y !in 0f..1f) return false
+        val metrics = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(x * metrics.widthPixels, y * metrics.heightPixels)
+            lineTo(x * metrics.widthPixels + 1f, y * metrics.heightPixels + 1f)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 90L))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private fun performSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long
+    ): Boolean {
+        if (listOf(startX, startY, endX, endY).any { it !in 0f..1f } || durationMs !in 100L..2000L) return false
+        val metrics = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(startX * metrics.widthPixels, startY * metrics.heightPixels)
+            lineTo(endX * metrics.widthPixels, endY * metrics.heightPixels)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     private fun performSetText(value: String): Boolean {
@@ -423,6 +468,117 @@ class NovaAccessibilityService : AccessibilityService() {
         verification, code, message, recoverable, System.currentTimeMillis(),
         mapOf("startedAt" to startedAt.toString())
     )
+
+    private suspend fun observeScreenSnapshot(): Map<String, String>? {
+        val snapshot = snapshotCurrentScreen() ?: return null
+        val screenshot = withTimeoutOrNull(5_000L) { captureScreenshotBase64() }
+        return if (screenshot != null) {
+            snapshot + mapOf("screenshotBase64" to screenshot, "screenshotMimeType" to "image/jpeg")
+        } else {
+            snapshot + mapOf("screenshotStatus" to "unavailable")
+        }
+    }
+
+    private suspend fun captureScreenshotBase64(): String? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            val screenshotExecutor = Executors.newSingleThreadExecutor()
+            continuation.invokeOnCancellation { screenshotExecutor.shutdownNow() }
+            try {
+                val callback = object : AccessibilityService.TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                            val hardwareBuffer = screenshot.hardwareBuffer
+                            try {
+                                val hardwareBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                                val bitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                                hardwareBitmap?.recycle()
+                                if (bitmap == null) {
+                                    if (continuation.isActive) continuation.resume(null)
+                                    return
+                                }
+                                val scale = minOf(1f, 768f / bitmap.width, 768f / bitmap.height)
+                                val outputBitmap = if (scale < 1f) {
+                                    Bitmap.createScaledBitmap(
+                                        bitmap,
+                                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                                        true
+                                    ).also { bitmap.recycle() }
+                                } else bitmap
+                                val output = ByteArrayOutputStream()
+                                val compressed = outputBitmap.compress(Bitmap.CompressFormat.JPEG, 55, output)
+                                outputBitmap.recycle()
+                                val encoded = if (compressed) Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP) else null
+                                if (continuation.isActive) continuation.resume(encoded)
+                            } catch (error: Exception) {
+                                Log.w("NOVA-Accessibility", "Screen image conversion failed", error)
+                                if (continuation.isActive) continuation.resume(null)
+                            } finally {
+                                hardwareBuffer.close()
+                                screenshotExecutor.shutdown()
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            Log.w("NOVA-Accessibility", "Screen capture unavailable: $errorCode")
+                            screenshotExecutor.shutdown()
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    }
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    val windowId = rootInActiveWindow?.windowId
+                    if (windowId != null) takeScreenshotOfWindow(windowId, screenshotExecutor, callback)
+                    else takeScreenshot(Display.DEFAULT_DISPLAY, screenshotExecutor, callback)
+                } else {
+                    takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+                }
+            } catch (error: Exception) {
+                screenshotExecutor.shutdownNow()
+                Log.w("NOVA-Accessibility", "Screen capture request failed", error)
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
+
+    private fun snapshotCurrentScreen(): Map<String, String>? {
+        val root = rootInActiveWindow ?: return null
+        val lines = mutableListOf<String>()
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 18 || lines.size >= 90) return
+            if (!node.isVisibleToUser) return
+            val label = when {
+                node.isPassword -> "[password field hidden]"
+                node.isEditable -> "[editable field hidden]"
+                else -> node.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            }
+            if (!label.isNullOrBlank() && label != "[password field hidden]" && label != "[editable field hidden]") {
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                val boundsText = "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}"
+                val role = node.className?.toString()?.substringAfterLast('.')?.take(32).orEmpty()
+                val flags = buildList {
+                    if (node.isClickable) add("clickable")
+                    if (node.isScrollable) add("scrollable")
+                    if (node.isEnabled) add("enabled")
+                }.joinToString(",")
+                val id = node.viewIdResourceName?.substringAfterLast('/')?.take(48).orEmpty()
+                lines += "${lines.size + 1}. [${role}; ${flags}; id=${id}; bounds=${boundsText}] ${label.take(180)}"
+            }
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                walk(child, depth + 1)
+            }
+        }
+        walk(root, 0)
+        return mapOf(
+            "package" to root.packageName?.toString().orEmpty(),
+            "windowId" to root.windowId.toString(),
+            "screenWidthPx" to resources.displayMetrics.widthPixels.toString(),
+            "screenHeightPx" to resources.displayMetrics.heightPixels.toString(),
+            "visibleControls" to lines.joinToString("\n").take(7000)
+        )
+    }
 
     private fun captureWindowSnapshot(targetText: String? = null): AccessibilityWindowSnapshot? {
         val root = rootInActiveWindow ?: return null

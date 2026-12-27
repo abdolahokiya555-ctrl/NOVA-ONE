@@ -2,6 +2,7 @@ package com.novaone.agent.executor
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import com.novaone.agent.device.accessibility.AccessibilityCommand
 import com.novaone.agent.device.accessibility.AccessibilityController
@@ -28,7 +29,7 @@ class DefaultActionExecutor(
             val startedAt = System.currentTimeMillis()
             val result = executeLocked(command)
             val completedAt = System.currentTimeMillis()
-            val source = if (command.action == NovaAction.OPEN_APP || command.action == NovaAction.OPEN_SYSTEM_PAGE)
+            val source = if (command.action == NovaAction.OPEN_APP || command.action == NovaAction.OPEN_URL || command.action == NovaAction.OPEN_SYSTEM_PAGE)
                 "ANDROID_INTENT" else "ACCESSIBILITY"
             try {
                 telemetry.record(
@@ -58,8 +59,17 @@ class DefaultActionExecutor(
         return try {
             when (command.action) {
                 NovaAction.OPEN_APP -> openApp(command)
+                NovaAction.OPEN_URL -> openUrl(command)
                 NovaAction.OPEN_SYSTEM_PAGE -> openSystemPage(command)
                 NovaAction.ACCESSIBILITY_TAP -> accessibilityAction(command, AccessibilityCommand.TapText(command.params["text"].orEmpty()))
+                NovaAction.ACCESSIBILITY_TAP_POINT -> accessibilityAction(command, AccessibilityCommand.TapPoint(command.params["x"]?.toFloatOrNull() ?: -1f, command.params["y"]?.toFloatOrNull() ?: -1f))
+                NovaAction.ACCESSIBILITY_SWIPE -> accessibilityAction(command, AccessibilityCommand.Swipe(
+                    command.params["start_x"]?.toFloatOrNull() ?: -1f,
+                    command.params["start_y"]?.toFloatOrNull() ?: -1f,
+                    command.params["end_x"]?.toFloatOrNull() ?: -1f,
+                    command.params["end_y"]?.toFloatOrNull() ?: -1f,
+                    command.params["duration_ms"]?.toLongOrNull() ?: 450L
+                ))
                 NovaAction.ACCESSIBILITY_TYPE -> accessibilityAction(command, AccessibilityCommand.SetFocusedText(command.params["text"].orEmpty()))
                 NovaAction.ACCESSIBILITY_SCROLL_FORWARD -> accessibilityAction(command, AccessibilityCommand.Scroll(true))
                 NovaAction.ACCESSIBILITY_SCROLL_BACKWARD -> accessibilityAction(command, AccessibilityCommand.Scroll(false))
@@ -148,6 +158,43 @@ class DefaultActionExecutor(
         )
     }
 
+    private suspend fun openUrl(command: NovaCommand): ActionResult = withContext(Dispatchers.IO) {
+        val raw = command.params["url"]?.trim().orEmpty()
+        val uri = runCatching { Uri.parse(raw) }.getOrNull()
+        if (uri == null || uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) {
+            return@withContext result(command, ActionStatus.FAILED, "URL_NOT_ALLOWED",
+                "Only valid HTTP or HTTPS web addresses can be opened.", false)
+        }
+        val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val expectedPackage = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
+        if (expectedPackage.isNullOrBlank()) {
+            return@withContext result(command, ActionStatus.FAILED, "BROWSER_NOT_FOUND",
+                "Android could not find an app to open this web address.", true)
+        }
+        try {
+            appContext.startActivity(intent)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return@withContext result(command, ActionStatus.FAILED, "URL_LAUNCH_FAILED",
+                error.message ?: error.javaClass.simpleName, true)
+        }
+        val verification = accessibility.awaitForegroundPackage(expectedPackage, 3500L)
+        val status = when (verification.verification) {
+            AccessibilityVerification.VERIFIED_SUCCESS -> ActionStatus.VERIFIED_SUCCESS
+            AccessibilityVerification.UNVERIFIED -> ActionStatus.UNVERIFIED
+            AccessibilityVerification.FAILED -> ActionStatus.FAILED
+            AccessibilityVerification.PERMISSION_REQUIRED -> ActionStatus.PERMISSION_REQUIRED
+        }
+        ActionResult(
+            command.commandId, status, verification.code, verification.message,
+            verification.recoverable,
+            verification.timestamp,
+            verification.evidence + mapOf("openedUrl" to uri.toString(), "browserPackage" to expectedPackage)
+        )
+    }
+
     private suspend fun openSystemPage(command: NovaCommand): ActionResult = withContext(Dispatchers.IO) {
         val action = command.params["intentAction"].orEmpty()
         val allowed = setOf(
@@ -190,6 +237,8 @@ class DefaultActionExecutor(
     private suspend fun accessibilityAction(command: NovaCommand, action: AccessibilityCommand): ActionResult {
         val valid = when (action) {
             is AccessibilityCommand.TapText -> action.text.isNotBlank()
+            is AccessibilityCommand.TapPoint -> action.x in 0f..1f && action.y in 0f..1f
+            is AccessibilityCommand.Swipe -> listOf(action.startX, action.startY, action.endX, action.endY).all { it in 0f..1f } && action.durationMs in 100L..2000L
             is AccessibilityCommand.SetFocusedText -> action.text.isNotEmpty()
             is AccessibilityCommand.Scroll, is AccessibilityCommand.GlobalAction -> true
         }
