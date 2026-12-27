@@ -42,7 +42,7 @@ class WorkspaceToolPack(context: Context) {
                     ToolOutcome(
                         true, true,
                         if (items.isEmpty()) "Workspace directory is empty." else "Workspace files listed.",
-                        mapOf("directory" to dir.relativeTo(root).invariantSeparatorsPath, "files" to items.joinToString("\\n"))
+                        mapOf("directory" to dir.relativeTo(root).invariantSeparatorsPath, "files" to items.joinToString("\n"))
                     )
                 }
         })
@@ -209,7 +209,7 @@ class WorkspaceToolPack(context: Context) {
                         }, null, null)
                         ToolOutcome(true, true, "Workspace ZIP exported and all ${expected.size} files verified.", mapOf(
                             "uri" to uri.toString(),
-                            "files" to expected.joinToString("\\n"),
+                            "files" to expected.joinToString("\n"),
                             "count" to expected.size.toString()
                         ))
                     } catch (error: Exception) {
