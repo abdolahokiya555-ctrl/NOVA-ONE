@@ -96,7 +96,7 @@ class AutonomousAgentRuntimeTest {
             FakeStore()
         )
         val result = runtime.run("task-2", "Send email")
-        assertEquals(TaskStatus.WAITING_FOR_CONSENT, result.status)
+        assertEquals(TaskStatus.CONSENT_DENIED, result.status)
         assertEquals(0, tool.executions)
     }
 
