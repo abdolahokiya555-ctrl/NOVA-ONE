@@ -39,12 +39,25 @@ object AndroidDeviceBridge {
         )
     }
 
-    fun clickVisibleText(text: String, userConfirmed: Boolean): NovaAccessibilityService.ActionResult =
-        NovaAccessibilityService.instance?.clickExactVisibleText(text, userConfirmed)
+    fun activePackageName(): String? = NovaAccessibilityService.instance?.activePackageName()
+
+    fun hasVisibleExactText(text: String, expectedPackage: String? = null): Boolean =
+        NovaAccessibilityService.instance?.hasVisibleExactText(text, expectedPackage) == true
+
+    fun clickVisibleText(
+        text: String,
+        userConfirmed: Boolean,
+        expectedPackage: String? = null
+    ): NovaAccessibilityService.ActionResult =
+        NovaAccessibilityService.instance?.clickExactVisibleText(text, userConfirmed, expectedPackage)
             ?: NovaAccessibilityService.ActionResult.NO_ACTIVE_WINDOW
 
-    fun typeIntoFocusedField(value: String, userConfirmed: Boolean): NovaAccessibilityService.ActionResult =
-        NovaAccessibilityService.instance?.setFocusedText(value, userConfirmed)
+    fun typeIntoFocusedField(
+        value: String,
+        userConfirmed: Boolean,
+        expectedPackage: String? = null
+    ): NovaAccessibilityService.ActionResult =
+        NovaAccessibilityService.instance?.setFocusedText(value, userConfirmed, expectedPackage)
             ?: NovaAccessibilityService.ActionResult.NO_ACTIVE_WINDOW
 
     fun scrollForward(userConfirmed: Boolean): NovaAccessibilityService.ActionResult =
