@@ -100,6 +100,43 @@ class AutonomousAgentRuntimeTest {
         assertEquals(0, tool.executions)
     }
 
+    @Test fun taskScopedConsentIsReusedForSameRiskCategory() = runBlocking {
+        val registry = ToolRegistry()
+        val first = FakeTool(
+            ToolSpec("android.tap_first", "Tap first control", ToolRisk.EXTERNAL_SIDE_EFFECT),
+            ToolOutcome(true, true, "First tap verified", mapOf("state" to "first"))
+        )
+        val second = FakeTool(
+            ToolSpec("android.tap_second", "Tap second control", ToolRisk.EXTERNAL_SIDE_EFFECT),
+            ToolOutcome(true, true, "Second tap verified", mapOf("state" to "second"))
+        )
+        registry.register(first)
+        registry.register(second)
+        var approvalCount = 0
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(
+                ModelTurn(toolCalls = listOf(
+                    ToolCall("tap-1", "android.tap_first", emptyMap()),
+                    ToolCall("tap-2", "android.tap_second", emptyMap())
+                )),
+                ModelTurn("Both controls were verified.", finished = true)
+            )),
+            registry,
+            object : ToolConsentGate {
+                override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String): ConsentDecision {
+                    approvalCount++
+                    return ConsentDecision.ALLOW_FOR_TASK
+                }
+            },
+            FakeStore()
+        )
+        val result = runtime.run("task-consent-scope", "Complete a two-step UI workflow")
+        assertEquals(TaskStatus.COMPLETED, result.status)
+        assertEquals(1, approvalCount)
+        assertEquals(1, first.executions)
+        assertEquals(1, second.executions)
+    }
+
     @Test fun duplicateCallsAreRejected() = runBlocking {
         val registry = ToolRegistry()
         val tool = FakeTool(ToolSpec("safe.read", "Read data"), ToolOutcome(true, true, "Read", mapOf("count" to "1")))
