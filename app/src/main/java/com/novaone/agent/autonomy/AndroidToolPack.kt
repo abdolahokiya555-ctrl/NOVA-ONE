@@ -19,6 +19,23 @@ class AndroidToolPack(private val executor: ActionExecutor) {
         registry.register(actionTool("android.scroll_backward", "Scroll the current foreground screen up.", ToolRisk.REVERSIBLE, NovaAction.ACCESSIBILITY_SCROLL_BACKWARD))
         registry.register(actionTool("android.go_back", "Navigate back in the foreground app.", ToolRisk.REVERSIBLE, NovaAction.GLOBAL_BACK))
         registry.register(actionTool("android.go_home", "Return to the Android home screen.", ToolRisk.REVERSIBLE, NovaAction.GLOBAL_HOME))
+        registry.register(object : NovaTool {
+            override val spec = ToolSpec(
+                "android.observe_screen",
+                "Read visible labels and controls from the current app screen. Password and editable-field contents are filtered. The screen summary will be shared with the configured Gemini model to decide the next step.",
+                ToolRisk.PRIVATE_DATA
+            )
+            override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
+                val snapshot = com.novaone.agent.NovaAccessibilityService.observeCurrentScreen()
+                    ?: return ToolOutcome(false, false, "No readable foreground screen. Enable NOVA Accessibility and open a normal app screen.")
+                return ToolOutcome(
+                    success = true,
+                    verified = true,
+                    summary = "Foreground screen observed.",
+                    evidence = snapshot
+                )
+            }
+        })
     }
 
     private fun actionTool(
