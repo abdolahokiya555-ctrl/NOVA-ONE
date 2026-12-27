@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -170,11 +171,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(white)
             background = rounded(0xFF29384D.toInt(), 12)
             setOnClickListener {
-                val image = AndroidScreenCapture.captureLatest(this@MainActivity)
-                screenCaptureStatus.text = if (image != null) {
-                    "تم حفظ لقطة محلية: ${image.name}"
-                } else {
-                    "ما كايناش جلسة مشاركة شاشة نشطة أو تعذر التقاط الإطار."
+                screenCaptureStatus.text = "جاري التقاط الشاشة..."
+                activityScope.launch {
+                    val image = withContext(Dispatchers.IO) {
+                        AndroidScreenCapture.captureLatest(this@MainActivity)
+                    }
+                    screenCaptureStatus.text = if (image != null) {
+                        "تم حفظ لقطة محلية: ${image.name}"
+                    } else {
+                        "ما كايناش جلسة مشاركة شاشة نشطة أو تعذر التقاط الإطار."
+                    }
                 }
             }
         }
@@ -602,9 +608,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 AndroidScreenCapture.startFromConsent(this, resultCode, data)
                 screenCaptureStatus.text = "مشاركة الشاشة نشطة بإذن Android. البيانات لا تُرسل تلقائياً."
                 android.os.Handler(mainLooper).postDelayed({
-                    val file = AndroidScreenCapture.captureLatest(this)
-                    if (file != null) addMessage("NOVA", "تم التقاط إطار شاشة وحفظه محلياً داخل مساحة التطبيق.")
-                    else screenCaptureStatus.text = "الجلسة بدأت، لكن التقاط الإطار الأول لم ينجح. جرّب لقطة الآن."
+                    activityScope.launch {
+                        val file = withContext(Dispatchers.IO) {
+                            AndroidScreenCapture.captureLatest(this@MainActivity)
+                        }
+                        if (file != null) addMessage("NOVA", "تم التقاط إطار شاشة وحفظه محلياً داخل مساحة التطبيق.")
+                        else screenCaptureStatus.text = "الجلسة بدأت، لكن التقاط الإطار الأول لم ينجح. جرّب لقطة الآن."
+                    }
                 }, 1200)
             } else {
                 screenCaptureStatus.text = "رفضت إذن مشاركة الشاشة. لم يتم التقاط أي صورة."
