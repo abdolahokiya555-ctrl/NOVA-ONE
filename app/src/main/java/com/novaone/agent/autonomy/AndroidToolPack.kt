@@ -7,6 +7,8 @@ import com.novaone.agent.executor.ActionStatus
 import com.novaone.agent.executor.NovaAction
 import com.novaone.agent.executor.NovaCommand
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Real Android actions routed through NOVA's existing verified executor. */
 class AndroidToolPack(private val executor: ActionExecutor, private val context: Context) {
@@ -35,7 +37,7 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
                 ToolRisk.REVERSIBLE
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
-                val uri = GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)
+                val uri = withContext(Dispatchers.IO) {\n                    GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)\n                }
                 return ToolOutcome(
                     success = true,
                     verified = true,
