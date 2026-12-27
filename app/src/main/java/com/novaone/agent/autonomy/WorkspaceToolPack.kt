@@ -67,7 +67,7 @@ class WorkspaceToolPack(context: Context) {
         registry.register(object : NovaTool {
             override val spec = ToolSpec(
                 "workspace.read_file",
-                "Read a UTF-8 text file from NOVA's private project workspace. File contents are shared with the configured AI model, so user approval is required.",
+                "Read a bounded UTF-8 line range from a text file in NOVA's private project workspace. File contents are shared with the configured AI model, so user approval is required.",
                 ToolRisk.PRIVATE_DATA,
                 mapOf(
                     "path" to "Workspace-relative file path",
