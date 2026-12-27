@@ -87,7 +87,7 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
             override val spec = ToolSpec(
                 "godot.export_horror_starter",
                 "Create and export the existing Godot 4 procedural 3D horror starter project as a ZIP in Downloads. This is a starter project, not a complete online multiplayer game.",
-                ToolRisk.EXTERNAL_SIDE_EFFECT
+                ToolRisk.FILE_EXPORT
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
                 val uri = withContext(Dispatchers.IO) {
