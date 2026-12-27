@@ -87,7 +87,7 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
             override val spec = ToolSpec(
                 "godot.export_horror_starter",
                 "Create and export the existing Godot 4 procedural 3D horror starter project as a ZIP in Downloads. This is a starter project, not a complete online multiplayer game.",
-                ToolRisk.REVERSIBLE
+                ToolRisk.EXTERNAL_SIDE_EFFECT
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
                 val uri = withContext(Dispatchers.IO) {
@@ -128,7 +128,7 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
         registry.register(object : NovaTool {
             override val spec = ToolSpec(
                 "android.observe_screen",
-                "Read visible labels and controls from the current app screen. Password and editable-field contents are filtered. The screen summary will be shared with the configured Gemini model to decide the next step.",
+                "Read visible labels, controls, and their screen bounds from the current app screen. Password and editable-field contents are filtered. Screen data is shared with the configured Gemini model only after explicit user approval.",
                 ToolRisk.PRIVATE_DATA
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
