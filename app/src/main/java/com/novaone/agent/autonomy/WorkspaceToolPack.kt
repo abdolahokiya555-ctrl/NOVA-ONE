@@ -221,7 +221,7 @@ class WorkspaceToolPack(context: Context) {
     }
 
     private fun resolve(rawPath: String): File? {
-        val normalized = rawPath.trim().replace('\\\\', '/')
+        val normalized = rawPath.trim().replace('\\', '/')
         if (normalized.isBlank() || normalized.startsWith("/") || normalized.contains(':')) return null
         val candidate = runCatching { File(root, normalized).canonicalFile }.getOrNull() ?: return null
         return candidate.takeIf { safeInside(it) }
