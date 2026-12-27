@@ -40,7 +40,7 @@ class AutonomousAgentRuntimeTest {
 
     @Test fun runtimeExecutesToolAndFeedsVerifiedEvidenceBackToModel() = runBlocking {
         val registry = ToolRegistry()
-        val tool = FakeTool(ToolSpec("files.create", "Create a file"), ToolOutcome(true, true, "Created", mapOf("path" to "/tmp/a.txt")))
+        val tool = FakeTool(ToolSpec("files.create", "Create a file", ToolRisk.REVERSIBLE), ToolOutcome(true, true, "Created", mapOf("path" to "/tmp/a.txt")))
         registry.register(tool)
         val model = FakeModel(mutableListOf(
             ModelTurn("Creating the file", listOf(ToolCall("call-1", "files.create", emptyMap()))),
@@ -71,7 +71,7 @@ class AutonomousAgentRuntimeTest {
 
     @Test fun unverifiedFinalActionCannotBeReportedAsCompleted() = runBlocking {
         val registry = ToolRegistry()
-        registry.register(FakeTool(ToolSpec("screen.tap", "Tap a control"), ToolOutcome(true, false, "Tap accepted but not verified")))
+        registry.register(FakeTool(ToolSpec("screen.tap", "Tap a control", ToolRisk.EXTERNAL_SIDE_EFFECT), ToolOutcome(true, false, "Tap accepted but not verified")))
         val runtime = AutonomousAgentRuntime(
             FakeModel(mutableListOf(
                 ModelTurn(toolCalls = listOf(ToolCall("tap-1", "screen.tap", emptyMap()))),
