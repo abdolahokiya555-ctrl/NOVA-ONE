@@ -1,46 +1,60 @@
-# OpenSky Android port inside NOVA-ONE
+# OpenSky Android port in NOVA-ONE
 
-## Source and license
+## Upstream and license
 
-This work studies and ports the public OpenSky project by Saad Kamal:
-https://github.com/saadkamal/opensky
+Upstream project: https://github.com/saadkamal/opensky  
+Upstream version inspected: 0.9.18  
+Upstream license: MIT. The original notice is retained at `licenses/OPENSKY-MIT-LICENSE.txt`.
 
-The upstream repository declares the MIT License. Any source copied or adapted from it must retain the original copyright and license notice. This branch does not modify the upstream repository.
+This branch is a staged Android port inside NOVA-ONE. It is not a complete mirror or a completed conversion of all 677 upstream repository files, and it does not change the upstream repository.
 
-## Porting strategy
+## Desktop-to-Android replacement map
 
-OpenSky 0.9.18 is an Electron desktop application. Its desktop shell and native input drivers cannot be packaged as an Android APK. The port keeps the product concepts and portable orchestration logic while replacing the platform boundary with Android-native services.
-
-| OpenSky desktop boundary | Android replacement |
+| OpenSky subsystem | Android implementation / current status |
 | --- | --- |
-| Electron main / renderer / preload IPC | Kotlin app process and narrow in-process interfaces |
-| Windows, macOS and Linux pointer/keyboard drivers | User-enabled Android AccessibilityService |
-| Desktop screenshot capture | Android MediaProjection after system consent |
-| Desktop app launching | Android package launch intents |
-| Desktop setup/permission prompts | Android runtime and system Settings permission flows |
-| Desktop packaging | Gradle Android application and GitHub Actions APK build |
-
-## Android safety and platform rules
-
-- Accessibility is optional and must be enabled by the device owner in Android Settings.
-- Screen capture must use Android's MediaProjection consent flow. No silent capture.
-- No attempt is made to bypass Android permission dialogs, secure surfaces, lock screens, or app sandbox boundaries.
-- Mutating UI actions require a visible NOVA-ONE flow to pass an explicit confirmation.
-- Password fields are excluded from text entry.
-- Ambiguous text targets are rejected rather than guessed.
-- No screen text or accessibility event is silently uploaded to a model provider.
+| Electron main/renderer/preload | Native Kotlin Activity and Android service boundary; full UI parity not done |
+| Desktop app launch | `InstalledAppCatalog` and `AndroidDeviceBridge` |
+| Desktop pointer and keyboard drivers | User-enabled `NovaAccessibilityService`; exact visible text, focused non-password text and scroll only |
+| Desktop screenshot capture | `ScreenCaptureService` using MediaProjection; requires Android system consent and foreground notification |
+| Desktop command parsing | `AndroidCommandRouter` and `AndroidTaskPlanner`; Arabic/English deterministic commands |
+| Desktop workflows | `AndroidDeviceTaskRunner`; sequential launch/click/type/scroll/wait/expect steps, cancellation and active-app checks |
+| OpenSky review/guard layer | Initial Android target uniqueness, explicit plan confirmation, active-package checks and no automatic retries; full visual before/after verification still missing |
+| Voice pipeline | Existing NOVA speech recognition and text-to-speech; OpenSky streaming PCM/live-provider pipeline not ported |
+| AI provider catalogue | Existing local Gemma 3 1B LiteRT-LM runtime only; OpenSky provider connectors and settings are not ported |
+| Local vision and screenshot understanding | Not ported |
+| Workflow learning and persistent templates | Not ported |
+| Desktop update, menu, overlay and headless CLI | Not applicable as-is; Android-native equivalents not yet implemented |
 
 ## Implemented in this branch
 
-- Initial Android device bridge for launching an installed app.
-- Detection and navigation to the Android Accessibility settings page.
-- Explicitly confirmed exact-text click, focused non-password text entry, and forward scrolling.
-- A passive AccessibilityService lifecycle. It does not autonomously execute commands.
+- Android app launch discovery for apps with launcher activities.
+- Chat commands to launch an installed app after explicit confirmation.
+- Accessibility service registration and settings entry point.
+- Exact visible text matching across text, content description and hint text, with ambiguous matches rejected.
+- Package guard: after launching an app, subsequent UI steps are rejected if the active window belongs to a different package.
+- Focused text entry rejects password fields.
+- Sequential command parser supports open app, click exact text, type text, scroll, wait, wait-for-text and expect-text steps in Arabic and English.
+- A visible plan review before execution and an execution stop control.
+- User-consented MediaProjection foreground service. Captures are saved in app-private cache; no automatic upload.
+- CI workflow for Gradle unit tests and debug APK packaging.
+- Upstream MIT license notice retained.
 
-## Not yet ported
+## Current verification
 
-This is the first implementation slice, not a claim that the whole OpenSky application has already been converted. Remaining work includes MediaProjection capture, task planner and action schema adaptation, model-provider abstraction, voice pipeline, persistent task state, cancellation/takeover, UI review screens, test coverage, and CI verification on the port branch.
+A previous CI run for commit `e0f614fb4cc78d27a62fa4804d92e6e13a685c3d` completed successfully, including unit tests and debug APK build. That run predates the latest workflow, accessibility and screen-capture changes. The latest commit must pass CI before it can be called build-verified.
 
-## Verification
+## Remaining work
 
-The Android module must pass Gradle compilation and unit tests before any APK is described as build-verified. A successful GitHub Actions artifact is the release gate.
+1. Run and fix the latest Gradle unit tests and APK build.
+2. Add Android screenshot review after every UI-changing action, including target/window change detection and safe pause/takeover.
+3. Port OpenSky workflow definitions, validation, saved workflows and workflow learning.
+4. Port the provider abstraction, connection settings, encrypted credential storage and supported model adapters without silent provider fallback.
+5. Port the local vision pipeline and connect user-approved screen frames to it.
+6. Port streaming voice capture and speech orchestration with explicit disclosure of any cloud transfer.
+7. Build native Android setup, settings, review, history, diagnostics and accessibility permission screens.
+8. Add instrumentation tests and verify on physical Android devices with different API levels.
+9. Produce and inspect a signed release APK only after CI and device tests pass.
+
+## Platform and safety constraints
+
+Android controls permissions. The app cannot silently grant Accessibility or MediaProjection, bypass secure surfaces, or operate inside other apps' private sandboxes. The user can stop the task runner or revoke Android permissions at any time. No model is allowed to execute shell commands or arbitrary code generated from a prompt.
