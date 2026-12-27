@@ -37,7 +37,9 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
                 ToolRisk.REVERSIBLE
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome {
-                val uri = withContext(Dispatchers.IO) {\n                    GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)\n                }
+                val uri = withContext(Dispatchers.IO) {
+                    GodotProjectBuilder.createHorrorGame(this@AndroidToolPack.context)
+                }
                 return ToolOutcome(
                     success = true,
                     verified = true,
