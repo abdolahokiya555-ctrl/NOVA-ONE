@@ -54,6 +54,22 @@ class AiProviderIntegrationTest {
     }
 
     @Test
+    fun providerCredentialEnvironmentNamesMatchOpenSky() {
+        assertEquals("OPENAI_API_KEY", AiProvider.OPENAI.keyEnvironment)
+        assertEquals("OPENAI_API_KEY", AiProvider.OPENAI_REALTIME.keyEnvironment)
+        assertEquals("GEMINI_API_KEY", AiProvider.GOOGLE.keyEnvironment)
+        assertEquals("GEMINI_API_KEY", AiProvider.GEMINI.keyEnvironment)
+        assertEquals("OPENROUTER_API_KEY", AiProvider.OPENROUTER.keyEnvironment)
+        assertEquals("OPENROUTER_API_KEY", AiProvider.OPENROUTER_REALTIME.keyEnvironment)
+        assertEquals("DEEPSEEK_API_KEY", AiProvider.DEEPSEEK.keyEnvironment)
+        assertEquals("AI_GATEWAY_API_KEY", AiProvider.VERCEL.keyEnvironment)
+        assertEquals("TRUSTEDROUTER_API_KEY", AiProvider.TRUSTEDROUTER.keyEnvironment)
+        assertEquals("OPENSKY_CUSTOM_API_KEY", AiProvider.CUSTOM.keyEnvironment)
+        assertTrue(AiProvider.OLLAMA.keyEnvironment.isEmpty())
+        assertTrue(AiProvider.ON_DEVICE.keyEnvironment.isEmpty())
+    }
+
+    @Test
     fun allSelectableProviderIdsAreUnique() {
         val ids = AiProvider.selectableProviders().map { it.id }
         assertEquals(ids.size, ids.toSet().size)
