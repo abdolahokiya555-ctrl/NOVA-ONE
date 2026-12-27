@@ -479,10 +479,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun confirmDeviceTask(plan: DeviceTaskPlan) {
         val summary = plan.steps.mapIndexed { index, step ->
             "${index + 1}. ${AndroidTaskPlanner.describe(step)}"
-        }.joinToString("\\n")
+        }.joinToString("\n")
         AlertDialog.Builder(this)
             .setTitle("مراجعة خطة التنفيذ")
-            .setMessage("$summary\\n\\nغادي ننفذ الخطوات بالتتابع. تقدر توقف التنفيذ أثناء العمل.")
+            .setMessage("$summary\n\nغادي ننفذ الخطوات بالتتابع. تقدر توقف التنفيذ أثناء العمل.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("تأكيد وتنفيذ") { _, _ ->
                 executeDeviceTask(plan)
