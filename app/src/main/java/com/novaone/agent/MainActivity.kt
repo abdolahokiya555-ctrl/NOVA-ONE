@@ -45,6 +45,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val speechRequest = 4102
     private var restoringHistory = false
     private var selectedAgent = AgentId.AUTO
+    private var activeDeviceTaskRunner: AndroidDeviceTaskRunner? = null
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val navy = 0xFF101827.toInt()
@@ -326,6 +327,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         addMessage("أنت", message)
 
+        val devicePlan = AndroidTaskPlanner.parse(this, message)
+        if (devicePlan != null) {
+            confirmDeviceTask(devicePlan)
+            return
+        }
+
         val openRequest = AndroidCommandRouter.parseOpenApp(message)
         if (openRequest != null) {
             handleOpenAppRequest(openRequest.appName)
@@ -441,6 +448,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         aiButton.text = "الذكاء الاصطناعي مفعّل"
         aiButton.isEnabled = false
         Toast.makeText(this, "تم تفعيل الذكاء الاصطناعي المحلي.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun confirmDeviceTask(plan: DeviceTaskPlan) {
+        val summary = plan.steps.mapIndexed { index, step ->
+            "${index + 1}. ${AndroidTaskPlanner.describe(step)}"
+        }.joinToString("\\n")
+        AlertDialog.Builder(this)
+            .setTitle("مراجعة خطة التنفيذ")
+            .setMessage("$summary\\n\\nغادي ننفذ الخطوات بالتتابع. تقدر توقف التنفيذ أثناء العمل.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تأكيد وتنفيذ") { _, _ ->
+                executeDeviceTask(plan)
+            }
+            .show()
+    }
+
+    private fun executeDeviceTask(plan: DeviceTaskPlan) {
+        if (activeDeviceTaskRunner != null) {
+            Toast.makeText(this, "كاينة مهمة أخرى قيد التنفيذ.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val runner = AndroidDeviceTaskRunner(this)
+        activeDeviceTaskRunner = runner
+        val progress = AlertDialog.Builder(this)
+            .setTitle("تنفيذ المهمة")
+            .setMessage("جاري تنفيذ الخطوات بالتتابع...")
+            .setNegativeButton("إيقاف التنفيذ", null)
+            .create()
+        progress.setCancelable(false)
+        progress.show()
+        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            runner.cancel()
+            progress.setMessage("جاري إيقاف المهمة بعد التحقق من الخطوة الحالية...")
+            progress.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+        }
+        activityScope.launch {
+            try {
+                val result = runner.execute(plan)
+                progress.dismiss()
+                addMessage(
+                    "NOVA • تنفيذ الجهاز",
+                    "${result.message}\\nاكتملت ${result.completed} من ${result.total} خطوات."
+                )
+            } catch (error: Exception) {
+                progress.dismiss()
+                addMessage("NOVA • تنفيذ الجهاز", "توقف التنفيذ بسبب خطأ: ${error.message ?: "غير معروف"}")
+            } finally {
+                activeDeviceTaskRunner = null
+            }
+        }
     }
 
     private fun handleOpenAppRequest(appName: String) {
@@ -578,6 +635,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        activeDeviceTaskRunner?.cancel()
         tts?.stop()
         tts?.shutdown()
         if (::aiButton.isInitialized) localAi.close()
