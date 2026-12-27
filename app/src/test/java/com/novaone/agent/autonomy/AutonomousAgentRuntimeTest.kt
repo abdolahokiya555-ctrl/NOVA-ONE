@@ -57,6 +57,18 @@ class AutonomousAgentRuntimeTest {
         assertTrue(store.saved.any { it.status == TaskStatus.RUNNING })
     }
 
+    @Test fun autonomousModeCannotCompleteWithoutAnyToolExecution() = runBlocking {
+        val runtime = AutonomousAgentRuntime(
+            FakeModel(mutableListOf(ModelTurn("Done", finished = true))),
+            ToolRegistry(),
+            object : ToolConsentGate { override suspend fun approve(spec: ToolSpec, call: ToolCall, goal: String) = true },
+            FakeStore(),
+            requireToolExecution = true
+        )
+        val result = runtime.run("task-no-tools", "Build something")
+        assertEquals(TaskStatus.NEEDS_ATTENTION, result.status)
+    }
+
     @Test fun unverifiedFinalActionCannotBeReportedAsCompleted() = runBlocking {
         val registry = ToolRegistry()
         registry.register(FakeTool(ToolSpec("screen.tap", "Tap a control"), ToolOutcome(true, false, "Tap accepted but not verified")))
