@@ -19,8 +19,8 @@ class AndroidToolPack(private val executor: ActionExecutor, private val context:
         )))
         registry.register(actionTool(
             "android.open_url",
-            "Open an HTTP or HTTPS web address in the user's default browser. For web research, open a search-results URL, then request screen observation.",
-            ToolRisk.REVERSIBLE,
+            "Open an HTTP or HTTPS web address in the user's default browser. The exact URL is shown for user approval before opening.",
+            ToolRisk.EXTERNAL_SIDE_EFFECT,
             NovaAction.OPEN_URL,
             mapOf("url" to "A complete HTTP or HTTPS URL")
         ))
