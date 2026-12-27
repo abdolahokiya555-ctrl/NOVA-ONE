@@ -59,7 +59,7 @@ class NovaAccessibilityService : AccessibilityService() {
             service.toggleBubble()
             return true
         }
-        fun setAvatarState(state: String) { active?.updateAvatarState(state) }
+        fun setAvatarState(state: String) { active?.updateAvatarState(state) }\n        fun observeCurrentScreen(): Map<String, String>? = active?.snapshotCurrentScreen()
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); active = this }
@@ -423,6 +423,41 @@ class NovaAccessibilityService : AccessibilityService() {
         verification, code, message, recoverable, System.currentTimeMillis(),
         mapOf("startedAt" to startedAt.toString())
     )
+
+    private fun snapshotCurrentScreen(): Map<String, String>? {
+        val root = rootInActiveWindow ?: return null
+        val lines = mutableListOf<String>()
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 18 || lines.size >= 90) return
+            if (!node.isVisibleToUser) return
+            val label = when {
+                node.isPassword -> "[password field hidden]"
+                node.isEditable -> "[editable field hidden]"
+                else -> node.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            }
+            if (!label.isNullOrBlank() && label != "[password field hidden]" && label != "[editable field hidden]") {
+                val role = node.className?.toString()?.substringAfterLast('.')?.take(32).orEmpty()
+                val flags = buildList {
+                    if (node.isClickable) add("clickable")
+                    if (node.isScrollable) add("scrollable")
+                    if (node.isEnabled) add("enabled")
+                }.joinToString(",")
+                val id = node.viewIdResourceName?.substringAfterLast('/')?.take(48).orEmpty()
+                lines += "${lines.size + 1}. [${role}; ${flags}; id=${id}] ${label.take(180)}"
+            }
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                walk(child, depth + 1)
+            }
+        }
+        walk(root, 0)
+        return mapOf(
+            "package" to root.packageName?.toString().orEmpty(),
+            "windowId" to root.windowId.toString(),
+            "visibleControls" to lines.joinToString("\\n").take(7000)
+        )
+    }
 
     private fun captureWindowSnapshot(targetText: String? = null): AccessibilityWindowSnapshot? {
         val root = rootInActiveWindow ?: return null
