@@ -170,7 +170,7 @@ class LocalLlmRuntime(context: Context) {
             ConversationConfig(
                 systemInstruction = Contents.of(
                     "You are an Android task planner. Return ONLY one JSON object, no markdown. " +
-                    "Schema: {\\"title\\":string,\\"steps\\":[{\\"action\\":string,\\"target\\":string?,\\"text\\":string?}]}. " +
+                    "The JSON object must contain title and steps. Each step has action, target, and text fields. " +
                     "Allowed actions only: open_app(target app label), click_text(target exact visible label), " +
                     "type_text(text literal), wait_for_text(target exact visible text), expect_text(target exact visible text), " +
                     "wait, scroll_forward, open_wifi_settings, open_bluetooth_settings, open_settings. " +
