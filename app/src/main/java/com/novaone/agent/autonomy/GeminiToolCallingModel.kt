@@ -45,7 +45,7 @@ class GeminiToolCallingModel(
                 properties.put(name, JSONObject().put("type", "STRING").put("description", description))
             }
             declarations.put(JSONObject().apply {
-                put("name", spec.id)
+                put("name", spec.id.replace(Regex("[^A-Za-z0-9_]"), "_"))
                 put("description", spec.description)
                 put("parameters", JSONObject().put("type", "OBJECT").put("properties", properties))
             })
