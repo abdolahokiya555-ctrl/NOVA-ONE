@@ -59,7 +59,8 @@ class NovaAccessibilityService : AccessibilityService() {
             service.toggleBubble()
             return true
         }
-        fun setAvatarState(state: String) { active?.updateAvatarState(state) }\n        fun observeCurrentScreen(): Map<String, String>? = active?.snapshotCurrentScreen()
+        fun setAvatarState(state: String) { active?.updateAvatarState(state) }
+        fun observeCurrentScreen(): Map<String, String>? = active?.snapshotCurrentScreen()
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); active = this }
