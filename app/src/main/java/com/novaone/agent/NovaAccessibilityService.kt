@@ -30,6 +30,7 @@ import android.webkit.WebResourceRequest
 import android.util.Log
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import androidx.webkit.WebViewAssetLoader
 import android.widget.FrameLayout
@@ -480,6 +481,8 @@ class NovaAccessibilityService : AccessibilityService() {
     private suspend fun captureScreenshotBase64(): String? {
         if (android.os.Build.VERSION.SDK_INT < 30) return null
         return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            val screenshotExecutor = Executors.newSingleThreadExecutor()
+            continuation.invokeOnCancellation { screenshotExecutor.shutdownNow() }
             try {
                 val callback = object : AccessibilityService.TakeScreenshotCallback {
                         override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
@@ -511,22 +514,25 @@ class NovaAccessibilityService : AccessibilityService() {
                                 if (continuation.isActive) continuation.resume(null)
                             } finally {
                                 hardwareBuffer.close()
+                                screenshotExecutor.shutdown()
                             }
                         }
 
                         override fun onFailure(errorCode: Int) {
                             Log.w("NOVA-Accessibility", "Screen capture unavailable: $errorCode")
+                            screenshotExecutor.shutdown()
                             if (continuation.isActive) continuation.resume(null)
                         }
                     }
                 if (android.os.Build.VERSION.SDK_INT >= 34) {
                     val windowId = rootInActiveWindow?.windowId
-                    if (windowId != null) takeScreenshotOfWindow(windowId, mainExecutor, callback)
-                    else takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+                    if (windowId != null) takeScreenshotOfWindow(windowId, screenshotExecutor, callback)
+                    else takeScreenshot(Display.DEFAULT_DISPLAY, screenshotExecutor, callback)
                 } else {
                     takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
                 }
             } catch (error: Exception) {
+                screenshotExecutor.shutdownNow()
                 Log.w("NOVA-Accessibility", "Screen capture request failed", error)
                 if (continuation.isActive) continuation.resume(null)
             }
