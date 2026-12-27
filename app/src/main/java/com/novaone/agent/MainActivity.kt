@@ -660,7 +660,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         com.novaone.agent.autonomy.TaskStatus.WAITING_FOR_CONSENT ->
                             "توقفت المهمة حتى تعطي الموافقة المطلوبة.\\n${result.finalMessage}"
                         com.novaone.agent.autonomy.TaskStatus.NEEDS_ATTENTION ->
-                            "ما نقدرش نعلن نجاح المهمة: ما تحققش شرط التنفيذ أو التحقق.\\n${result.finalMessage}\\n$evidence"
+                            "ما نقدرش نعلن نجاح المهمة: ما تحققش شرط التنفيذ أو التحقق.\\                        com.novaone.agent.autonomy.TaskStatus.CONSENT_DENIED -> "رفضت الموافقة، لذلك ما تنفذش الإجراء.\\n${result.finalMessage}"\nn${result.finalMessage}\\n$evidence"
                         com.novaone.agent.autonomy.TaskStatus.STEP_LIMIT_REACHED ->
                             "وصل التنفيذ للحد الآمن ديال الخطوات وتوقف باش ما يدخلش فحلقة لا نهائية.\\n$evidence"
                         com.novaone.agent.autonomy.TaskStatus.CANCELLED ->
