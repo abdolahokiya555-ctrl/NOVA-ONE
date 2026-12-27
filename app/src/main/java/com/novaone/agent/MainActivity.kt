@@ -1491,21 +1491,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             target = File(folder, safeName.substring(0, dot) + "_${System.currentTimeMillis()}" + safeName.substring(dot))
                         }
                         var copied = 0L
-                        contentResolver.openInputStream(uri)?.use { source ->
-                            target.outputStream().use { output ->
-                                val buffer = ByteArray(8192)
-                                while (true) {
-                                    val count = source.read(buffer)
-                                    if (count < 0) break
-                                    copied += count
-                                    if (copied > 100L * 1024L * 1024L) error("Import limit is 100 MB per file.")
-                                    output.write(buffer, 0, count)
+                        try {
+                            contentResolver.openInputStream(uri)?.use { source ->
+                                target.outputStream().use { output ->
+                                    val buffer = ByteArray(8192)
+                                    while (true) {
+                                        val count = source.read(buffer)
+                                        if (count < 0) break
+                                        copied += count
+                                        if (copied > 100L * 1024L * 1024L) error("Import limit is 100 MB per file.")
+                                        output.write(buffer, 0, count)
+                                    }
                                 }
-                            }
-                        } ?: error("Could not open the selected file.")
-                        if (!target.isFile || target.length() != copied) {
+                            } ?: error("Could not open the selected file.")
+                            if (!target.isFile || target.length() != copied) error("Imported file failed size verification.")
+                        } catch (error: Exception) {
                             target.delete()
-                            error("Imported file failed size verification.")
+                            throw error
                         }
                         "imports/${target.name} • ${copied} bytes"
                     }
