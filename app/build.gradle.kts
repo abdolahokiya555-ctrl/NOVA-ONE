@@ -34,7 +34,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // Official Google AI Edge on-device language-model runtime.
+    // Offline on-device OCR for screen understanding (bundled Latin recognizer).\n    implementation("com.google.mlkit:text-recognition:16.0.1")\n\n    // Official Google AI Edge on-device language-model runtime.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     testImplementation("junit:junit:4.13.2")

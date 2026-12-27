@@ -34,6 +34,54 @@ class NovaAccessibilityService : AccessibilityService() {
     internal fun activePackageName(): String? =
         rootInActiveWindow?.packageName?.toString()
 
+    /**
+     * Copies visible accessibility labels and their screen bounds while the
+     * window is live. No AccessibilityNodeInfo objects escape this method.
+     */
+    internal fun visibleTextSnapshot(expectedPackage: String? = null): List<ScreenTextElement> {
+        val root = rootInActiveWindow ?: return emptyList()
+        if (expectedPackage != null && root.packageName?.toString() != expectedPackage) return emptyList()
+        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val output = mutableListOf<ScreenTextElement>()
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        pending.add(root)
+        var visited = 0
+        while (pending.isNotEmpty() && visited < 700 && output.size < 250) {
+            val node = pending.removeLast()
+            visited++
+            if (node.isVisibleToUser) {
+                val labels = listOf(
+                    node.text?.toString(),
+                    node.contentDescription?.toString(),
+                    node.hintText?.toString()
+                ).filterNotNull().map { it.trim() }.filter { it.isNotBlank() && it.length <= 300 }.distinct()
+                if (labels.isNotEmpty()) {
+                    val bounds = android.graphics.Rect()
+                    node.getBoundsInScreen(bounds)
+                    val left = (bounds.left * 1000 / width).coerceIn(0, 1000)
+                    val top = (bounds.top * 1000 / height).coerceIn(0, 1000)
+                    val right = (bounds.right * 1000 / width).coerceIn(left, 1000)
+                    val bottom = (bounds.bottom * 1000 / height).coerceIn(top, 1000)
+                    labels.forEach { label ->
+                        if (output.size < 250) output += ScreenTextElement(
+                            text = label,
+                            x = left,
+                            y = top,
+                            width = right - left,
+                            height = bottom - top,
+                            source = "accessibility"
+                        )
+                    }
+                }
+            }
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let(pending::add)
+            }
+        }
+        return output
+    }
+
     internal fun hasVisibleExactText(text: String, expectedPackage: String? = null): Boolean {
         if (text.isBlank() || text.length > 160) return false
         val root = rootInActiveWindow ?: return false

@@ -57,23 +57,50 @@ class AndroidDeviceTaskRunner(private val context: Context) {
                     if (AndroidDeviceBridge.openApp(context, step.packageName)) "تم إرسال أمر فتح ${step.label}."
                     else "تعذر فتح ${step.label}."
                 }
-                is DeviceTaskStep.ClickText ->
-                    AndroidDeviceBridge.clickVisibleText(step.exactText, true, expectedPackage).name
-                is DeviceTaskStep.TypeText ->
-                    AndroidDeviceBridge.typeIntoFocusedField(step.text, true, expectedPackage).name
-                is DeviceTaskStep.WaitForText -> {
-                    val found = withTimeoutOrNull(8_000) {
-                        while (!AndroidDeviceBridge.hasVisibleExactText(step.exactText, expectedPackage)) {
-                            if (cancelled) return@withTimeoutOrNull false
-                            delay(250)
-                        }
-                        true
-                    } ?: false
-                    if (found) "SUCCESS" else "تعذر العثور على النص المطلوب خلال 8 ثوانٍ."
+                is DeviceTaskStep.ClickText -> {
+                    val action = AndroidDeviceBridge.clickVisibleText(step.exactText, true, expectedPackage)
+                    if (action != NovaAccessibilityService.ActionResult.SUCCESS) action.name
+                    else {
+                        delay(350)
+                        val observation = ScreenVisionEngine.inspect(context, expectedPackage)
+                        if (expectedPackage != null && observation.packageName != null &&
+                            observation.packageName != expectedPackage) "WRONG_APP_AFTER_CLICK"
+                        else "SUCCESS"
+                    }
                 }
-                is DeviceTaskStep.ExpectText ->
-                    if (AndroidDeviceBridge.hasVisibleExactText(step.exactText, expectedPackage)) "SUCCESS"
-                    else "النص المتوقع غير ظاهر: ${step.exactText}"
+                is DeviceTaskStep.TypeText -> {
+                    val action = AndroidDeviceBridge.typeIntoFocusedField(step.text, true, expectedPackage)
+                    if (action != NovaAccessibilityService.ActionResult.SUCCESS) action.name
+                    else {
+                        delay(250)
+                        val observation = ScreenVisionEngine.inspect(context, expectedPackage)
+                        if (expectedPackage != null && observation.packageName != null &&
+                            observation.packageName != expectedPackage) "WRONG_APP_AFTER_TYPE"
+                        else "SUCCESS"
+                    }
+                }
+                is DeviceTaskStep.WaitForText -> {
+                    val found = withTimeoutOrNull(12_000) {
+                        var matched = false
+                        while (!matched) {
+                            if (cancelled) return@withTimeoutOrNull false
+                            if (AndroidDeviceBridge.hasVisibleExactText(step.exactText, expectedPackage)) {
+                                matched = true
+                            } else {
+                                val observation = ScreenVisionEngine.inspect(context, expectedPackage)
+                                matched = observation.containsExactText(step.exactText)
+                                if (!matched) delay(700)
+                            }
+                        }
+                        matched
+                    } ?: false
+                    if (found) "SUCCESS" else "تعذر العثور على النص المطلوب عبر شجرة الواجهة أو OCR خلال 12 ثانية."
+                }
+                is DeviceTaskStep.ExpectText -> {
+                    val observation = ScreenVisionEngine.inspect(context, expectedPackage)
+                    if (observation.containsExactText(step.exactText)) "SUCCESS"
+                    else "النص المتوقع غير ظاهر في الواجهة أو الصورة: ${step.exactText}"
+                }
                 DeviceTaskStep.WaitBriefly -> {
                     delay(800)
                     "SUCCESS"
