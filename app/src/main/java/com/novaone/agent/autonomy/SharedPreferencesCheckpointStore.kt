@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Stores the latest execution evidence locally, never the provider API key. */
-class SharedPreferencesCheckpointStore(context: Context) : TaskCheckpointStore {
+class SharedPreferencesCheckpointStore(\n    context: Context,\n    private val onCheckpoint: ((TaskCheckpoint) -> Unit)? = null\n) : TaskCheckpointStore {
     private val preferences = context.applicationContext.getSharedPreferences("nova_autonomous_tasks", Context.MODE_PRIVATE)
 
     override suspend fun save(checkpoint: TaskCheckpoint) {
@@ -28,7 +28,7 @@ class SharedPreferencesCheckpointStore(context: Context) : TaskCheckpointStore {
                 }
             })
         }
-        preferences.edit().putString("latest_checkpoint", json.toString()).apply()
+        preferences.edit().putString("latest_checkpoint", json.toString()).apply()\n        onCheckpoint?.invoke(checkpoint)
     }
 
     fun latestCheckpoint(): JSONObject? =
