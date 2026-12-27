@@ -456,7 +456,7 @@ class NovaAccessibilityService : AccessibilityService() {
         return mapOf(
             "package" to root.packageName?.toString().orEmpty(),
             "windowId" to root.windowId.toString(),
-            "visibleControls" to lines.joinToString("\\n").take(7000)
+            "visibleControls" to lines.joinToString("\n").take(7000)
         )
     }
 
