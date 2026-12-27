@@ -174,18 +174,21 @@ class AutonomousAgentRuntime(
 
             if (turn.assistantMessage.isNotBlank()) assistantMessage = turn.assistantMessage
             if (turn.toolCalls.isEmpty()) {
-                val hasUnverifiedExecution = feedback.isNotEmpty() && !feedback.last().verified
-                val hasRequiredEvidence = !requireToolExecution || feedback.isNotEmpty()
-                val status = if (
-                    turn.finished && hasRequiredEvidence &&
-                    (!hasUnverifiedExecution || feedback.isEmpty())
-                ) TaskStatus.COMPLETED else TaskStatus.NEEDS_ATTENTION
+                val actionRisks = setOf(ToolRisk.REVERSIBLE, ToolRisk.EXTERNAL_SIDE_EFFECT, ToolRisk.DESTRUCTIVE)
+                val lastAction = feedback.lastOrNull { registry.find(it.toolId)?.spec?.risk in actionRisks }
+                val hasRequiredEvidence = !requireToolExecution ||
+                    feedback.any { it.success && registry.find(it.toolId)?.spec?.risk in actionRisks }
+                val hasVerifiedFinalAction = lastAction == null || lastAction.verified
+                val status = if (turn.finished && hasRequiredEvidence && hasVerifiedFinalAction) {
+                    TaskStatus.COMPLETED
+                } else TaskStatus.NEEDS_ATTENTION
                 checkpoint(status)
                 return AgentRunResult(taskId, status, assistantMessage, feedback, step)
             }
 
             for (call in turn.toolCalls) {
                 if (cancellation.get()) break
+                step++
                 if (!seenCallIds.add(call.callId)) {
                     feedback += ToolFeedback(call.callId, call.toolId, false, false, "Rejected duplicate tool-call id.")
                     continue
@@ -196,6 +199,14 @@ class AutonomousAgentRuntime(
                     continue
                 }
                 val spec = tool.spec
+                val unexpectedArguments = call.arguments.keys - spec.inputSchema.keys
+                if (unexpectedArguments.isNotEmpty()) {
+                    feedback += ToolFeedback(
+                        call.callId, call.toolId, false, false,
+                        "Rejected unsupported arguments: ${unexpectedArguments.joinToString()}"
+                    )
+                    continue
+                }
                 if (spec.risk == ToolRisk.PRIVATE_DATA ||
                     spec.risk == ToolRisk.EXTERNAL_SIDE_EFFECT ||
                     spec.risk == ToolRisk.DESTRUCTIVE
@@ -215,7 +226,6 @@ class AutonomousAgentRuntime(
                     ToolOutcome(false, false, error.message ?: error.javaClass.simpleName, recoverable = true)
                 }
                 feedback += ToolFeedback(call.callId, call.toolId, outcome.success, outcome.verified, outcome.summary, outcome.evidence)
-                step++
                 checkpoint(TaskStatus.RUNNING)
                 if (step >= maxSteps) break
             }
