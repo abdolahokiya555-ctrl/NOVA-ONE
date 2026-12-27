@@ -224,8 +224,8 @@ class WorkspaceToolPack(context: Context) {
         registry.register(object : NovaTool {
             override val spec = ToolSpec(
                 "workspace.export_zip",
-                "Package the private NOVA workspace or one project subdirectory into a ZIP in Downloads. Export requires explicit user approval.",
-                ToolRisk.EXTERNAL_SIDE_EFFECT,
+                "Package the private NOVA workspace or one project subdirectory into a ZIP in Downloads. Export requires its own explicit approval.",
+                ToolRisk.FILE_EXPORT,
                 mapOf("directory" to "Optional workspace-relative directory to export; omit for all workspace files")
             )
             override suspend fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolOutcome =
