@@ -65,7 +65,10 @@ class AndroidToolPack(private val executor: ActionExecutor) {
                     mapOf("text" to arguments["text"].orEmpty())
                 else -> emptyMap()
             }
-            if (action == NovaAction.OPEN_URL && params["url"].isNullOrBlank()) {\n                return ToolOutcome(false, false, "A web URL is required.")\n            }\n            if (action == NovaAction.OPEN_APP && params.isEmpty()) {
+            if (action == NovaAction.OPEN_URL && params["url"].isNullOrBlank()) {
+                return ToolOutcome(false, false, "A web URL is required.")
+            }
+            if (action == NovaAction.OPEN_APP && params.isEmpty()) {
                 return ToolOutcome(false, false, "Provide an app label or package name.")
             }
             if (action in setOf(NovaAction.ACCESSIBILITY_TAP, NovaAction.ACCESSIBILITY_TYPE) &&
