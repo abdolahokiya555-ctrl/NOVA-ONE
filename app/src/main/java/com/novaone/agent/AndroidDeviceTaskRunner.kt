@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 sealed class DeviceTaskStep {
@@ -78,6 +79,7 @@ class AndroidDeviceTaskRunner(private val context: Context) {
                 return@withContext DeviceTaskResult(completed, plan.steps.size, index, result)
             }
             completed++
+            if (step is DeviceTaskStep.LaunchApp) delay(1_200)
         }
         DeviceTaskResult(completed, plan.steps.size, null, "اكتملت جميع الخطوات.")
     }
